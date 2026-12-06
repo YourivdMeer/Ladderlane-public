@@ -37,6 +37,16 @@ for f in "$OUT/$NAME.exe" "$OUT/$NAME.pck" "$DATA/FactorySim.App.dll" "$DATA/Fac
 done
 if grep -q "^ERROR" "$LOG"; then echo "EXPORT FAILED: Godot reported errors (see $LOG)"; exit 1; fi
 
+echo "== window icon"
+# Godot writes the exe icon under a name its window code does not find: without GODOT_ICON the taskbar
+# shows the default Windows icon while the app loads (see tools/branding/exe_icon.py).
+for try in 1 2 3 4 5 6; do
+  py -I tools/branding/exe_icon.py --fix "$OUT/$NAME.exe" && break
+  [ "$try" = 6 ] && { echo "EXPORT FAILED: could not add the window icon to $OUT/$NAME.exe"; exit 1; }
+  echo "(icon attempt $try failed, retrying in 10 s)"; sleep 10
+done
+py -I tools/branding/exe_icon.py --check "$OUT/$NAME.exe" || { echo "EXPORT FAILED: the exe has no window icon"; exit 1; }
+
 echo "== text files"
 cp LICENSE HANDLEIDING.txt WIJZIGINGEN.txt THIRD-PARTY-NOTICES.txt "$OUT/"
 [ -f BETA-VOORWAARDEN.txt ] && cp BETA-VOORWAARDEN.txt "$OUT/" || echo "(no BETA-VOORWAARDEN.txt: exported without it)"
