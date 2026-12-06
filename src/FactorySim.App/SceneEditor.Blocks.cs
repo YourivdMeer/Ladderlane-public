@@ -99,7 +99,7 @@ public partial class SceneEditor
     {
         if (_selection.Count < 2)
         {
-            ShowStatus("Selecteer eerst twee of meer onderdelen.", isError: true);
+            ShowStatus(T("blocks.selectfirst"), isError: true);
             return null;
         }
 
@@ -129,7 +129,7 @@ public partial class SceneEditor
         }
         catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
         {
-            ShowStatus($"Bouwblok niet opgeslagen: {e.Message}", isError: true);
+            ShowStatus(T("blocks.notsaved", e.Message), isError: true);
             return null;
         }
 
@@ -139,22 +139,22 @@ public partial class SceneEditor
         }
 
         string path = BlocksFolder.TrimEnd('/') + "/" + fileName;
-        ShowStatus($"Bouwblok '{block.Name}' bewaard ({block.Items.Count} onderdelen). Je vindt het in de library onder Bouwblokken.");
+        ShowStatus(T("blocks.saved", block.Name, block.Items.Count));
         return path;
     }
 
     /// <summary>
-    /// Places a block with its middle at (x, z) on the grid, turned by <paramref name="yaw"/> degrees, as one undo step,
+    /// Places a block with its middle at (x, z) on the grid (or to the millimetre in Free), turned by <paramref name="yaw"/> degrees, as one undo step,
     /// and selects the new items. Returns them, or null when the scene cannot run with them.
     /// </summary>
     public IReadOnlyList<SceneItem>? PlaceBlock(SceneBlock block, float x, float z, float yaw = 0.0f)
     {
         _history.Record(_main.Scene);
-        BlockPlacement placed = SceneBlocks.Place(_main.Scene, block, _main.Catalog, x, z, yaw);
+        BlockPlacement placed = SceneBlocks.Place(_main.Scene, block, _main.Catalog, x, z, yaw, _placementMode, _gridSize);
         if (placed.Items.Count == 0)
         {
             _history.DropLast();
-            ShowStatus($"'{block.Name}' heeft geen onderdelen die de library kent.", isError: true);
+            ShowStatus(T("blocks.unknownparts", block.Name), isError: true);
             return null;
         }
 
@@ -168,8 +168,8 @@ public partial class SceneEditor
 
         SelectMany(placed.Items.Select(item => item.Id).ToArray());
         ShowStatus(placed.Skipped.Count == 0
-            ? $"Bouwblok '{block.Name}' geplaatst: {placed.Items.Count} onderdelen."
-            : $"Bouwblok '{block.Name}' geplaatst; overgeslagen omdat de library ze niet kent: {string.Join(", ", placed.Skipped)}.");
+            ? T("blocks.placed", block.Name, placed.Items.Count)
+            : T("blocks.placed.skipped", block.Name, string.Join(", ", placed.Skipped)));
         return placed.Items;
     }
 
@@ -179,12 +179,12 @@ public partial class SceneEditor
         name = name.Trim();
         if (name.Length == 0)
         {
-            return Report("Een bouwblok heeft een naam nodig.", string.Empty);
+            return Report(T("blocks.needname"), string.Empty);
         }
 
         if (ReadBlock(path) is not { } block)
         {
-            return Report($"Bouwblok {path} is niet te lezen.", string.Empty);
+            return Report(T("blocks.unreadable", path), string.Empty);
         }
 
         try
@@ -197,7 +197,7 @@ public partial class SceneEditor
         }
 
         FillPalette();
-        return Report(null, $"Bouwblok hernoemd tot '{name}'.");
+        return Report(null, T("blocks.renamed", name));
     }
 
     /// <summary>Removes an own block file. Returns an error text, or null.</summary>
@@ -214,21 +214,21 @@ public partial class SceneEditor
 
         CancelPlacing();
         FillPalette();
-        return Report(null, "Bouwblok verwijderd.");
+        return Report(null, T("blocks.deleted"));
     }
 
     private void BuildBlockActions(Container column)
     {
         _blockActions = new HBoxContainer { Visible = false };
-        _blockActions.AddChild(Shell.MakeButton("Hernoem", AskRenameBlock, "Geef het gekozen eigen bouwblok een andere naam"));
-        _blockActions.AddChild(Shell.MakeButton("Verwijder", AskDeleteBlock, "Verwijder het gekozen eigen bouwblok"));
+        _blockActions.AddChild(Shell.MakeButton(T("blocks.rename"), AskRenameBlock, T("blocks.rename.tooltip")));
+        _blockActions.AddChild(Shell.MakeButton(T("common.delete"), AskDeleteBlock, T("blocks.delete.tooltip")));
         column.AddChild(_blockActions);
     }
 
     private void BuildSaveBlockButton(Container column)
     {
-        _saveBlockButton = Shell.MakeButton("Bewaar als bouwblok…", AskSaveBlock,
-            "Bewaar de geselecteerde onderdelen als bouwblok om ze later opnieuw te plaatsen");
+        _saveBlockButton = Shell.MakeButton(T("blocks.save"), AskSaveBlock,
+            T("blocks.save.tooltip"));
         _saveBlockButton.Visible = false;
         column.AddChild(_saveBlockButton);
     }
@@ -237,11 +237,11 @@ public partial class SceneEditor
     {
         _saveBlockDialog = new ConfirmationDialog
         {
-            Title = "Bewaar als bouwblok", OkButtonText = "Bewaar", CancelButtonText = "Annuleren", Size = new Vector2I(420, 170),
+            Title = T("blocks.save.title"), OkButtonText = T("common.save"), CancelButtonText = T("common.cancel"), Size = new Vector2I(420, 170),
         };
         var column = new VBoxContainer();
-        _blockName = new LineEdit { PlaceholderText = "Naam, bijvoorbeeld Pusherstation" };
-        _blockDescription = new LineEdit { PlaceholderText = "Beschrijving (mag leeg)" };
+        _blockName = new LineEdit { PlaceholderText = T("blocks.name.placeholder") };
+        _blockDescription = new LineEdit { PlaceholderText = T("blocks.description.placeholder") };
         column.AddChild(_blockName);
         column.AddChild(_blockDescription);
         _saveBlockDialog.AddChild(column);
@@ -250,7 +250,7 @@ public partial class SceneEditor
 
         _renameBlockDialog = new ConfirmationDialog
         {
-            Title = "Bouwblok hernoemen", OkButtonText = "Hernoem", CancelButtonText = "Annuleren", Size = new Vector2I(380, 120),
+            Title = T("blocks.rename.title"), OkButtonText = T("blocks.rename"), CancelButtonText = T("common.cancel"), Size = new Vector2I(380, 120),
         };
         _blockRename = new LineEdit();
         _renameBlockDialog.AddChild(_blockRename);
@@ -265,7 +265,7 @@ public partial class SceneEditor
 
         _deleteBlockDialog = new ConfirmationDialog
         {
-            Title = "Bouwblok verwijderen", OkButtonText = "Verwijder", CancelButtonText = "Annuleren", Size = new Vector2I(380, 120),
+            Title = T("blocks.delete.title"), OkButtonText = T("common.delete"), CancelButtonText = T("common.cancel"), Size = new Vector2I(380, 120),
         };
         _deleteBlockDialog.Confirmed += () =>
         {
@@ -292,7 +292,7 @@ public partial class SceneEditor
         BlockEntry? entry = chosen.Length == 1 && chosen[0] < _paletteBlocks.Count ? _paletteBlocks[chosen[0]] : _placingBlock;
         if (entry is not { Own: true })
         {
-            ShowStatus("Kies eerst een eigen bouwblok in de library; de voorbeelden kun je niet wijzigen.", isError: true);
+            ShowStatus(T("blocks.ownfirst"), isError: true);
             return null;
         }
 
@@ -320,7 +320,7 @@ public partial class SceneEditor
         }
 
         _blockToChange = entry;
-        _deleteBlockDialog.DialogText = $"Bouwblok '{entry.Block.Name}' verwijderen? Dit kan niet ongedaan worden gemaakt.";
+        _deleteBlockDialog.DialogText = T("blocks.delete.ask", entry.Block.Name);
         _deleteBlockDialog.PopupCentered();
     }
 
@@ -339,16 +339,16 @@ public partial class SceneEditor
             }
 
             int index = _palette.AddItem((entry.Own ? "" : "★ ") + entry.Block.Name);
-            _palette.SetItemTooltip(index, $"{entry.Block.Name} — {entry.Block.Items.Count} onderdelen"
+            _palette.SetItemTooltip(index, T("blocks.tooltip", entry.Block.Name, entry.Block.Items.Count)
                 + (entry.Block.Description.Length > 0 ? $"\n{entry.Block.Description}" : string.Empty)
-                + (entry.Own ? "\nEigen bouwblok" : "\nVoorbeeld"));
+                + (entry.Own ? T("blocks.own") : T("blocks.example")));
             _paletteBlocks.Add(entry);
         }
 
         _blockActions.Visible = true;
         _assetInfo.Text = _paletteBlocks.Count == 0
-            ? "Geen bouwblokken gevonden."
-            : "★ = voorbeeld. Bewaar zelf een blok met twee of meer geselecteerde onderdelen.";
+            ? T("blocks.none")
+            : T("blocks.hint");
     }
 
     private void StartPlacingBlock(int index)
@@ -379,9 +379,9 @@ public partial class SceneEditor
 
         MakeTranslucent(_ghost);
         _main.AddChild(_ghost);
-        _assetInfo.Text = $"{entry.Block.Name} · {entry.Block.Items.Count} onderdelen"
+        _assetInfo.Text = T("blocks.info", entry.Block.Name, entry.Block.Items.Count)
             + (entry.Block.Description.Length > 0 ? $"\n{entry.Block.Description}" : string.Empty);
-        ShowStatus($"Klik op de vloer om bouwblok '{entry.Block.Name}' te plaatsen. R draait, Esc stopt.");
+        ShowStatus(T("blocks.place", entry.Block.Name));
     }
 
     /// <summary>Moves the see-through block to the mouse; false when no block is being placed.</summary>
@@ -392,7 +392,8 @@ public partial class SceneEditor
             return false;
         }
 
-        _ghost.Position = new Vector3((float)Scene.Snap(point.X), 0.0f, (float)Scene.Snap(point.Z));
+        _ghost.Position = new Vector3((float)Placement.Align(point.X, _placementMode, _gridSize), 0.0f,
+            (float)Placement.Align(point.Z, _placementMode, _gridSize));
         _ghost.RotationDegrees = new Vector3(0.0f, _blockYaw, 0.0f);
         return true;
     }
@@ -416,7 +417,7 @@ public partial class SceneEditor
 
         if (!_main.Scene.OnFloor(point.X, point.Z))
         {
-            ShowStatus("Dat is buiten de vloer. Kies een plek op de vloer.", isError: true);
+            ShowStatus(T("editor.offfloor"), isError: true);
             return true;
         }
 

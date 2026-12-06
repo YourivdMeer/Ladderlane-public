@@ -5,10 +5,13 @@ Own designs: no third-party model, texture or drawing was used.
 
 import math
 
+from mathutils import Matrix, Vector
+
 from . import base as b
 from .kit import (BELT, BELT_TOP, BELT_WIDTH, BLACK, BLUE, CARD, CARD_DARK, DARK, GREEN, GREY, LENGTHS, ORANGE,
-                  PANEL, RED, ROLLER_RADIUS, ROLLER_TOP, ROLLER_WIDTH, STEEL, TAPE, WHITE, WOOD, YELLOW, arc_strip, asset,
-                  belt_parts, box, collider, cyl, drive, frame, leg, obj, roller_parts, rotate)
+                  PANEL, RED, ROLLER_RADIUS, ROLLER_TOP, ROLLER_WIDTH, STEEL, TAPE, WHITE, WOOD, YELLOW, arc_beam,
+                  arc_belt, arc_strip, asset, belt_parts, box, collider, cyl, drive, frame, frustum, leg, obj,
+                  roller_parts, rotate)
 
 # ------------------------------------------------------------------------------- items
 
@@ -113,22 +116,36 @@ def _belt_conveyor(length, width=BELT_WIDTH, height=BELT_TOP):
     return build
 
 
-def _curved_conveyor(surface, width, height, radius=1.0):
-    """90-degree curve around a centre on the inside of the bend. Enters along +X at
-    (0, -radius), leaves along +Y... origin is the centre of the bend at transport height."""
+CURVE_SEGMENTS = 32                  # facets along the arc of a bend: belt, edges and side beams
+CURVE_ROLLER_RADIUS = 0.026          # roller bend: radius of a conical roller at the centre line (param rollerRadius)
+CURVE_ROLLER_PITCH = 0.10            # roller bend: roller pitch at the outer ends of the rollers
+
+
+def _curve_legs(bm, r0, r1, top, height):
+    """Legs of a bend, on both sides at 8, 45 and 82 degrees, from top down to the floor."""
+    for a in (8, 45, 82):
+        for r in (r0 - 0.015, r1 + 0.015):
+            leg(bm, r * math.cos(math.radians(a)), r * math.sin(math.radians(a)), top, -height)
+
+
+def _curved_belt(width, height, radius=1.0):
+    """90-degree belt bend around a centre on the inside of the bend; the origin is that centre at
+    transport height. Seen from above the deck runs counter-clockwise from angle 0 (+X) to 90 degrees
+    (+Y): a load enters at (radius, 0) moving +Y and leaves at (0, radius) moving -X. In Godot axes
+    (x, z = -y) that is from +X round to -Z, the travel direction of CurveConveyor.
+
+    Belt is the moving belt (arc_belt: the material and stripe period of a straight belt, u rising in
+    the travel direction); Curve_Static holds the edges, the legs and the skirt."""
 
     def build(c, m):
         r0, r1 = radius - width / 2, radius + width / 2
+        obj(c, m, "Belt", lambda bm: arc_belt(bm, radius, width, 90, 0.0, segments=CURVE_SEGMENTS), bevel=0.0)
 
         def static(bm):
-            arc_strip(bm, r0, r1, 90, 0.0, surface, 16)
-            arc_strip(bm, r0 - 0.03, r0, 90, -0.005, GREY, 16)
-            arc_strip(bm, r1, r1 + 0.03, 90, -0.005, GREY, 16)
-            for a in (8, 45, 82):
-                for r in (r0 - 0.015, r1 + 0.015):
-                    x, y = r * math.cos(math.radians(a)), r * math.sin(math.radians(a))
-                    leg(bm, x, y, -0.005, -height)
-            # Skirt under the deck so it does not look paper thin.
+            arc_strip(bm, r0 - 0.03, r0, 90, -0.005, GREY, CURVE_SEGMENTS)
+            arc_strip(bm, r1, r1 + 0.03, 90, -0.005, GREY, CURVE_SEGMENTS)
+            _curve_legs(bm, r0, r1, -0.005, height)
+            # Skirt under the edges so the bend does not look paper thin.
             for r_in, r_out in ((r0 - 0.03, r0), (r1, r1 + 0.03)):
                 for i in range(8):
                     a = math.radians(90 * (i + 0.5) / 8)
@@ -136,6 +153,67 @@ def _curved_conveyor(surface, width, height, radius=1.0):
                     verts = box(bm, (0.03, 2 * rm * math.sin(math.radians(90 / 16)) + 0.01, 0.12),
                                 (rm * math.cos(a), rm * math.sin(a), -0.065), GREY)
                     rotate(bm, verts, math.degrees(a), "Z", (rm * math.cos(a), rm * math.sin(a), -0.065))
+
+        obj(c, m, "Curve_Static", static, bevel=0.0)
+
+    return build
+
+
+def _curved_rollers(width, height, radius=1.5, roller_radius=CURVE_ROLLER_RADIUS, pitch=CURVE_ROLLER_PITCH):
+    """90-degree roller bend, laid out like _curved_belt (same origin, same travel direction), with
+    conical rollers Roller_00 ... Roller_NN and two curved side beams like the frame of a straight
+    roller conveyor (beam 0.14 m deep, top 5 mm below the rollers).
+
+    Each roller is a cone with its apex in the centre of the bend at transport height, so a load
+    turning about the centre runs as fast as the roller along its whole length. The top line of the
+    roller lies level at transport height (z = 0, ROLLER_TOP above the floor); the axis therefore
+    falls towards the outside by the half apex angle alpha, in the vertical plane through the centre,
+    with sin(alpha) = roller_radius / radius. The rollers are as long as those of a straight roller
+    bed, and their pitch at the outer end is about `pitch`.
+
+    Spin axis, for the app (checked on the exported .glb):
+      * every Roller_NN has its origin on its axis, halfway along the roller; the tilt and the
+        direction are in the object's rotation, the mesh itself is an untilted cone along local X;
+      * the spin axis is the object's LOCAL +X axis, in Blender and in Godot alike (the glTF export
+        turns Blender (x, y, z) into Godot (x, z, -y) for the node and for its mesh, so local X stays
+        local X). Local +X points along the axis towards the centre of the bend, slightly upwards;
+      * a POSITIVE rotation about local +X moves the top of the roller in the travel direction. In
+        Godot: roller.RotateObjectLocal(Vector3.Right, +speed / rollerRadius * delta), where
+        rollerRadius (catalogue param) is the distance from the axis to the top line at the centre
+        line. That is the opposite sign of RollerSpin.Angle, which suits RotateZ on straight rollers.
+    """
+
+    def build(c, m):
+        r0, r1 = radius - width / 2, radius + width / 2
+        length = width * 0.94                        # top line, as on a straight roller bed (roller_parts)
+        rho_in, rho_out = radius - length / 2, radius + length / 2
+        sin_a = roller_radius / radius
+        cos_a = math.sqrt(1.0 - sin_a * sin_a)
+        tilt = math.asin(sin_a)
+        r_small, r_big = rho_in * sin_a, rho_out * sin_a          # radius of the inner and outer end
+        half = (rho_out - rho_in) * cos_a / 2                     # half the length along the axis
+        middle = (rho_in + rho_out) * cos_a / 2                   # from the apex to the origin, along the axis
+        count = int(round(rho_out * math.pi / 2 / pitch))
+        step = math.pi / 2 / count
+
+        def roller(bm):
+            # Small end inwards at +X. With an even number of segments one vertex row is the top line.
+            frustum(bm, r_small, r_big, half, -half, "X", centre=(0, 0, 0), segments=16, mat=STEEL)
+            box(bm, (0.01, 0.012, 0.012), (-half - 0.005, r_big * 0.6, 0), DARK)   # key on the outer end: shows the turning
+
+        for i in range(count):
+            theta = step * (i + 0.5)
+            outwards = Vector((cos_a * math.cos(theta), cos_a * math.sin(theta), -sin_a))   # along the axis, away from the apex
+            part = obj(c, m, "Roller_{:02d}".format(i), roller, location=outwards * middle, bevel=0.0)
+            # Local +X to -outwards: turned to face the centre (theta + 180 degrees), raised by the tilt.
+            part.rotation_euler = (Matrix.Rotation(theta + math.pi, 3, "Z") @ Matrix.Rotation(-tilt, 3, "Y")).to_euler("XYZ")
+
+        def static(bm):
+            for r_in, r_out in ((r0 - 0.03, r0), (r1, r1 + 0.03)):
+                arc_beam(bm, r_in, r_out, 90, -0.005, -0.145, GREY, CURVE_SEGMENTS)
+            _curve_legs(bm, r0, r1, -0.145, height)
+            for a in (8, 45, 82):                     # cross ties between the legs
+                rotate(bm, box(bm, (width + 0.03, 0.04, 0.04), (radius, 0, -height * 0.55), GREY), a, "Z")
 
         obj(c, m, "Curve_Static", static, bevel=0.0)
 
@@ -412,7 +490,7 @@ LIGHT_LOAD = [
     for n in LENGTHS
 ] + [
     asset("belt_conveyor_curved", "light_load", "Bochtband 90°",
-          _curved_conveyor(BELT, BELT_WIDTH, BELT_TOP), behaviour="curve", origin_height=BELT_TOP, radius=1.0,
+          _curved_belt(BELT_WIDTH, BELT_TOP, radius=1.0), behaviour="curve", origin_height=BELT_TOP, radius=1.0,
           width=BELT_WIDTH, speed=0.6),
     asset("belt_conveyor_inclined", "light_load", "Hellende band", _inclined_conveyor,
           behaviour="conveyor", origin_height=BELT_TOP + INCLINE_RISE / 2, length=INCLINE_LENGTH, rise=INCLINE_RISE,
@@ -527,8 +605,8 @@ HEAVY_LOAD = [
     for n in LENGTHS
 ] + [
     asset("roller_conveyor_curved", "heavy_load", "Rollenbocht 90°",
-          _curved_conveyor(STEEL, ROLLER_WIDTH, ROLLER_TOP, radius=1.5), behaviour="curve", origin_height=ROLLER_TOP,
-          radius=1.5, width=ROLLER_WIDTH, speed=0.45),
+          _curved_rollers(ROLLER_WIDTH, ROLLER_TOP, radius=1.5), behaviour="curve", origin_height=ROLLER_TOP,
+          radius=1.5, width=ROLLER_WIDTH, speed=0.45, rollerRadius=CURVE_ROLLER_RADIUS),
     asset("loading_conveyor", "heavy_load", "Laadbaan", _roller_conveyor(2.0, end_stop=True),
           behaviour="conveyor", origin_height=ROLLER_TOP, length=2.0, width=ROLLER_WIDTH, speed=0.45),
     asset("roller_stop", "heavy_load", "Rollenstop", _roller_stop, behaviour="stop", origin_height=ROLLER_TOP,

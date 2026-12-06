@@ -14,6 +14,14 @@ public partial class WheelSorter : StaticBody3D
 {
     private const float BodyHeight = 0.2f;
 
+    /// <summary>
+    /// Friction of the deck, lower than the 1.0 of the belts on purpose (plan 71). Measured in the self-test <c>bodyorder</c>: with a
+    /// deck friction from 0.7 (the box's own) up, a box that lies half on a belt and half on the deck turns 1 or 20 degrees depending
+    /// on the order in which the physics engine happens to solve the two contacts, which follows from the history of the scene. At 0.5
+    /// the box runs 0.3 cm off the centre line of the exit in every history; at 0.3 it is 2.2 cm.
+    /// </summary>
+    private const float DeckFriction = 0.5f;
+
 
     private Node3D? _wheels;
     private Vector3 _wheelsRest;
@@ -76,7 +84,7 @@ public partial class WheelSorter : StaticBody3D
     {
         CollisionLayer = Layers.World;
         CollisionMask = 0;
-        PhysicsMaterialOverride = new PhysicsMaterial { Friction = 1.0f };
+        PhysicsMaterialOverride = new PhysicsMaterial { Friction = DeckFriction };
         AddChild(Shapes.BoxCollider(new Vector3(Length, BodyHeight, Width), new Vector3(0.0f, -BodyHeight / 2.0f, 0.0f)));
 
         Node3D model = Models.Instantiate(ModelName);

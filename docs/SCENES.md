@@ -2,7 +2,7 @@
 
 Een **scène** (project) is een opstelling van onderdelen uit de asset library plus de tag-mapping naar de PLC. De scène staat niet meer vast in de code: de app bouwt hem op uit een scènebestand. De MVP-sorteerlijn is zelf zo'n scène (`src/FactorySim.App/scenes/mvp_sorting.fsscene.json`).
 
-_Bijgewerkt: 2026-11-23_
+_Bijgewerkt: 2026-11-28_
 
 ## Van level naar scène (plan 22)
 
@@ -21,16 +21,16 @@ Tot 2026-11-23 heette een scène een *level*. Wat er van toen nog is, blijft wer
 
 | Deel | Waar | Wat |
 |------|------|-----|
-| Werkbalk | boven | Wisselen tussen **Ontwerpen** en **Simuleren**; scènemenu, naam, ongedaan maken en opnieuw (alleen bij ontwerpen); Run, Pause, Reset, de tijdschaal (`«` `×1` `»`), **Stap**, Start, Stop, de lamp *in bedrijf* en *Geluid uit* (alleen bij simuleren, sinds plan 35); PLC-verbinding; **Help ▾** met *Aan de slag*, *Sneltoetsen en muis* en *Over FactorySim*. Past vanaf een venster van 1280 px |
+| Werkbalk | boven | Wisselen tussen **Ontwerpen** en **Simuleren**; scènemenu, naam, ongedaan maken en opnieuw, de knoppen **Raster** en **Vrij** en de maat van het raster (alleen bij ontwerpen); Run, Pause, Reset, de tijdschaal (`«` `×1` `»`), **Stap**, Start, Stop, de lamp *in bedrijf* en *Geluid uit* (alleen bij simuleren, sinds plan 35); PLC-verbinding; **Help ▾** met *Aan de slag*, *Sneltoetsen en muis* en *Over Ladderlane*. Past vanaf een venster van 1280 px |
 | Library | links (ontwerpen) | Onderdelen met een plaatje. Zoekveld en knoppen per categorie. Een grijze naam is alleen visueel |
-| Eigenschappen | rechts (ontwerpen) | Naam, positie, hoogte, draaiing en instellingen van het geselecteerde onderdeel; daaronder de aansluitingen (adres en tag) |
+| Eigenschappen | rechts (ontwerpen) | Naam, positie, hoogte, draaiing en instellingen van het geselecteerde onderdeel; daaronder de aansluitingen: per tag het adres en de naam van de PLC-variabele, die je zelf kunt kiezen (zie *Zelf een adres kiezen*) |
 | Tags / I/O-lijst / Trace / Cijfers | onder | Vier tabbladen, zie hieronder. Het pijltje links klapt het paneel in |
 | Statusbalk | helemaal onder | Simulatiestatus, simulatietijd (`t = 125,3 s`), de tijdschaal in oranje als die niet ×1 is, laatste melding, waarschuwing bij overlap, tellers en fps |
 | Beeldknoppen | rechtsboven in het 3D-beeld | Focus op de selectie, hele scène, aanzicht van boven, voor, opzij en schuin |
 
 Het 3D-beeld vult het venster; de camera richt zich op het midden van het vrije deel, niet op het midden van het venster. In de simulatiemodus zijn de library en de eigenschappen weg.
 
-**Wat de app onthoudt** (sinds taak 15). De app begint waar je gebleven was. In `%APPDATA%\Godot\app_userdata\FactorySim\settings.cfg` staan:
+**Wat de app onthoudt** (sinds taak 15). De app begint waar je gebleven was. In `%APPDATA%\Ladderlane\settings.cfg` staan:
 
 | Onthouden | Niet onthouden |
 |-----------|----------------|
@@ -40,6 +40,7 @@ Het 3D-beeld vult het venster; de camera richt zich op het midden van het vrije 
 | Onderpaneel: ingeklapt of niet, en het laatste tabblad | De simulatietoestand: de app start altijd gestopt |
 | Venster: grootte, plek en gemaximaliseerd (alleen op een scherm dat er nog is) | De hoogte van het onderpaneel: die staat vast |
 | De laatste 10 geopende of opgeslagen scènes (voor een latere lijst *Recent*) | |
+| Raster of vrij plaatsen en de maat van het raster (alleen als ze niet de standaard zijn) | |
 
 Bij het starten gaat `--scene=` voor; anders opent de app de scène van de vorige keer, en als dat niet lukt het standaardscène met een melding in de statusbalk. De app schrijft het bestand kort na een wijziging (als de stand een seconde gelijk blijft) en bij het sluiten van het venster. Een kapotte waarde valt terug op de standaard; de rest blijft gelden. Terug naar de standaard: sluit de app en verwijder `settings.cfg`. Zelftests lezen en schrijven het bestand niet.
 
@@ -59,14 +60,14 @@ De I/O-lijst laat zien waar elke ingang en uitgang van de PLC op is aangesloten.
 
 | Kolom | Betekenis |
 |-------|-----------|
-| Adres | IEC-adres in het PLC-programma |
+| Adres | IEC-adres in het PLC-programma. In de ontwerpmodus typ je hier zelf een adres: een nummer of een IEC-adres, leeg is automatisch |
 | Modbus | Coil (ingang van de PLC) of discrete input (uitgang van de PLC) met nummer |
-| PLC-variabele | Voorgestelde naam in de GVL `IO` |
+| PLC-variabele | Naam in de GVL `IO`: voorgesteld uit de tagnaam, of zelf gekozen (in de ontwerpmodus te typen). Een zelf gekozen adres of naam staat in een andere kleur |
 | Aangesloten op | Het onderdeel in de scène, met tussen haakjes het soort onderdeel; *Simulator* voor de vaste tags |
 | Signaal | Welk signaal van dat onderdeel: `back`, `at top`, `row full` …; `signaal` of `aan/uit` als het onderdeel er maar één heeft |
 | Waarde | Live waarde |
 
-Filter en zoekveld werken ook hier. **Exporteer CSV** schrijft twee bestanden naar `%APPDATA%\Godot\app_userdata\FactorySim\`: `tagmap.csv` (de mapping) en `iolist.csv` (de I/O-lijst met de aansluitingen).
+Filter en zoekveld werken ook hier. **Exporteer CSV** schrijft twee bestanden naar `%APPDATA%\Ladderlane\`: `tagmap.csv` (de mapping) en `iolist.csv` (de I/O-lijst met de aansluitingen).
 
 **Exporteer GVL** schrijft in dezelfde map `IO.gvl.st`: de I/O-lijst als Global Variable List `IO` in Structured Text, in de vorm van [`codesys/acceptatie/IO.gvl.st`](../codesys/acceptatie/IO.gvl.st). Eerst de ingangen van de PLC (coils), dan de uitgangen (discrete inputs), elk op adres; per variabele een `BOOL` met als commentaar het Modbus-adres, het IEC-adres en het onderdeel waar de tag bij hoort. Er staan geen `AT`-adressen in: de koppeling loopt via de I/O mapping van het Modbus TCP Slave Device. Plak de tekst in een GVL met de naam `IO`. De export van `mvp_sorting` komt overeen met het bronbestand van het acceptatieproject, op één verschil na: de bron heeft reserveregels (`iSpare`, `oSpare1` t/m `oSpare4`) voor adressen die de scène niet gebruikt. Het is eigen tekst, geen CODESYS-formaat, en of het in CODESYS compileert is nog niet gecontroleerd (dat kan pas in M4).
 
@@ -77,7 +78,7 @@ Een tijdlijn van de tags, zoals een logic analyzer: per tag een baan, een bool-t
 - **Welke tags**: dezelfde als de tag-tabel, dus filter, zoekveld en *Alleen: onderdeel* werken ook hier; de eerste 20 krijgen een baan (staan er meer, dan zegt de balk hoeveel). Een klik op een naam zet een baan uit (☐) of weer aan (☑).
 - **Kijken**: het muiswiel zoomt (rond de muis als *Live* uit staat), slepen schuift in de tijd. **Live** volgt het heden; schuiven zet *Live* uit.
 - **Meten**: een klik in de banen zet cursor A, `Shift`+klik cursor B. Bovenaan staan de tijden en het verschil in ms; naast elke naam de waarde onder A en B.
-- **Pauzeer opname** stopt het opnemen (de simulatie loopt door), **Wis** wist de opname, **Exporteer trace** schrijft `trace.csv` naar `%APPDATA%\Godot\app_userdata\FactorySim\`: één regel per wijziging van de aangevinkte banen, `Time;Tag;Value;Forced`, tijd in seconden met een punt en drie decimalen. Een bool is 0 of 1, een `Int` het getal op de lijn.
+- **Pauzeer opname** stopt het opnemen (de simulatie loopt door), **Wis** wist de opname, **Exporteer trace** schrijft `trace.csv` naar `%APPDATA%\Ladderlane\`: één regel per wijziging van de aangevinkte banen, `Time;Tag;Value;Forced`, tijd in seconden met een punt en drie decimalen. Een bool is 0 of 1, een `Int` het getal op de lijn.
 
 De tijd is simulatietijd (de klok uit de statusbalk). In pauze staat de tijd stil; kijken, zoomen en cursors werken dan gewoon. **Reset** en een andere scène wissen de trace. De app bewaart alleen wijzigingen, van de laatste 10 minuten simulatietijd (en hooguit een miljoen); ouder valt weg, de stand op de grens blijft.
 
@@ -89,11 +90,11 @@ Productiecijfers: hoe goed draait de lijn, niet alleen óf hij werkt. Alles in s
 
 - **Bovenaan het totaal**: *looptijd* (de simulatietijd dat de lijn liep sinds de laatste reset), *gespawnd* (items van alle emitters), *weggehaald* (items bij alle removers), *gevallen* (items die van de banen vielen: zakt het midden van een item onder 0,45 m, dan telt het één keer) en de doorvoer *per minuut* over de hele looptijd, met tussen haakjes die over de laatste 60 s.
 - **Tabel per remover**: *aantal*, *per minuut* over de hele looptijd, *laatste 60 s* (zolang de looptijd korter is dan een minuut: over de looptijd), en de *doorlooptijd* van emitter tot remover: gemiddeld, kortst en langst, in seconden.
-- **Tabel per aangedreven onderdeel** (banden en bochten met een tag, wielsorteerders, draaitafels en liften: vooruit en achteruit apart): hoe lang de tag aan stond, in seconden en als deel van de looptijd. Een band die *Altijd aan* staat heeft geen tag en staat er niet in.
+- **Tabel per aangedreven onderdeel** (banden en bochten met een tag, wielsorteerders, draaitafels en liften: vooruit en achteruit apart): hoe lang de tag aan stond, in seconden en als deel van de looptijd. Een band die *Altijd aan* staat heeft geen tag en staat er niet in. Bij een band met *Snelheid via PLC* telt de startbit; op 0 % met de startbit aan telt de band als aan, en het snelheidsgetal staat er niet in.
 
 De doorlooptijd begint als de emitter het item maakt en eindigt als het de remover in gaat. Een item dat valt of door een reset verdwijnt heeft geen doorlooptijd en telt niet mee in het gemiddelde. Bij **assemblage** krijgt het eindproduct de spawntijd van de basis; bij het **bewerkingscentrum** houdt het bewerkte onderdeel de spawntijd van de grondstof.
 
-**Exporteer CSV** schrijft `stats.csv` naar `%APPDATA%\Godot\app_userdata\FactorySim\`: een regel `total`, een per remover en een per actuator-tag (daar ook de niet-aangedreven, zoals emitter en pusher), met `;` als scheiding en een punt als decimaalteken. **Reset** en een andere scène zetten alles op nul. Het tabblad ververst vier keer per seconde. Een OEE-getal is er (nog) niet: daarvoor kent een scène geen norm-cyclustijd en geen goed of afkeur.
+**Exporteer CSV** schrijft `stats.csv` naar `%APPDATA%\Ladderlane\`: een regel `total`, een per remover en een per actuator-tag (daar ook de niet-aangedreven, zoals emitter en pusher), met `;` als scheiding en een punt als decimaalteken. **Reset** en een andere scène zetten alles op nul. Het tabblad ververst vier keer per seconde. Een OEE-getal is er (nog) niet: daarvoor kent een scène geen norm-cyclustijd en geen goed of afkeur.
 
 ## Ontwerpen
 
@@ -101,22 +102,36 @@ Klik linksboven op **✎ Ontwerpen**. De simulatie stopt; library en eigenschapp
 
 | Handeling | Hoe |
 |-----------|-----|
-| Onderdeel plaatsen | Klik een onderdeel in de library (zoek of kies een categorie), klik op de vloer. Een doorzichtig model volgt de muis. `R` draait vóór het plaatsen |
+| Raster of vrij | De knoppen **Raster** en **Vrij** in de werkbalk, of de toets **`G`** (ook tijdens het slepen of plaatsen). In *Raster*, de standaard, springt alles naar een raster van 0,25 m, of naar een andere maat uit de lijst naast de knoppen (0,1 / 0,25 / 0,5 / 1 m; de lijst is grijs in *Vrij*). In *Vrij* komt een onderdeel precies waar de muis is, op de millimeter. Wisselen verplaatst niets en is geen stap voor ongedaan maken. De modus en de maat worden onthouden (zie *Wat de app onthoudt*); ze staan niet in het scènebestand, dat plekken op de millimeter bewaart |
+| Onderdeel plaatsen | Klik een onderdeel in de library (zoek of kies een categorie), klik op de vloer. Een doorzichtig model volgt de muis, op het raster of in *Vrij* precies onder de muis. `R` draait vóór het plaatsen |
 | Selecteren | Klik op een onderdeel (bij overlap wint het kleinste) of op een rij in de tag-tabel of I/O-lijst. `Shift`+klik voegt een onderdeel toe aan de selectie of haalt het eraf; `Shift` ingedrukt slepen in lege ruimte trekt een kader en selecteert alles dat er (deels) in staat; `Ctrl+A` selecteert alles |
 | Meerdere onderdelen | Slepen verplaatst de hele selectie met dezelfde stap, `R` draait haar om haar midden, `Ctrl+D` dupliceert haar, `Ctrl+C` en `Ctrl+V` kopiëren en plakken haar (het midden van de groep komt bij de muis) en `Del` verwijdert haar. Elke bewerking is **één stap** voor ongedaan maken. Het eigenschappenpaneel toont dan het aantal en geen velden, want die horen bij één onderdeel. Bij het kopiëren krijgt elk onderdeel een eigen naam, zodat de tags uniek blijven |
-| Verplaatsen | Slepen, of de velden *X* en *Z*; het onderdeel springt naar een raster van 0,25 m. Een groep schuift precies even ver, dus onderdelen die naast het raster staan (aangeklikt) blijven tegen elkaar |
-| Banden aan elkaar klikken | Sleep een band of bocht (of plaats er een uit de library) met zijn begin of eind binnen 0,25 m van het vrije eind van een andere: hij springt er precies tegenaan en een **groene stip** wijst het aansluitpunt aan. Alleen een *uit* klikt aan een *in* (de stroom loopt door), op dezelfde hoogte (± 1 cm), en alleen aan een eind waar nog niets op aansluit. Een bocht draait daarbij zo nodig in stappen van 90°; een rechte band draait nooit, dus een band die de verkeerde kant op loopt klikt niet. Een groep gaat mee met dezelfde verplaatsing en draaiing. **`Alt`** ingedrukt: slepen zonder klikken. Slepen en klikken samen zijn één stap voor ongedaan maken. Werkt voor rechte banden en rollenbanen (ook hellend, aftak-, weeg- en doorgangsband) en bochten; draaitafel, kettingovername en sorteerders klikken niet |
-| Draaien | `R`, de knop *Draai 90°* of het veld *Draaiing* (stappen van 15°) |
+| Verplaatsen | Slepen, of de velden *X* en *Z*. Een onderdeel houdt de plek waar je het pakte: een band van 6 m die je bij zijn eind pakt, blijft daar onder de muis. In *Raster* springt het naar het raster, in *Vrij* volgt het de muis op de millimeter. Een veld toont de echte plek met drie decimalen en verandert alleen zijn eigen as; de pijltjes lopen per rastermaat (in *Vrij* per 0,01 m) en een getypte waarde gaat in *Raster* naar het raster. Een groep schuift precies even ver, dus onderdelen die naast het raster staan (aangeklikt) blijven tegen elkaar |
+| Banden aan elkaar klikken | Sleep een band of bocht (of plaats er een uit de library) met zijn begin of eind binnen 0,25 m van het vrije eind van een andere: hij springt er precies tegenaan en een **groene stip** wijst het aansluitpunt aan. Alleen een *uit* klikt aan een *in* (de stroom loopt door), op dezelfde hoogte (± 1 cm), en alleen aan een eind waar nog niets op aansluit. Een bocht draait daarbij zo nodig in stappen van 90° ten opzichte van de hoek van dat eind. Een rechte band klikt onder **elke hoek**: houd je hem bij een eind dat niet langs een as loopt (een band op 30°, of de schuine uitgang van een sorteerder), dan neemt hij de hoek van dat eind over; staat de band zelf niet op een kwartslag, dan draait hij ook naar een eind langs een as. Een band op een kwartslag naast een eind langs een as draait niet, dus een band die de verkeerde kant op loopt klikt niet. Een band verandert alleen van hoek als hij daardoor klikt. Een groep gaat mee met dezelfde verplaatsing en draaiing, ook om een hoek als 30°. **`Alt`** ingedrukt: slepen zonder klikken. Slepen en klikken samen zijn één stap voor ongedaan maken. Het klikken werkt in *Raster* en in *Vrij*, steeds binnen 0,25 m; klikt een band in *Vrij* niet, dan staat hij precies bij de muis in plaats van op het raster. Werkt voor rechte banden en rollenbanen (ook hellend, aftak-, weeg- en doorgangsband), bochten, de draaitafel, de kettingovername en de wielsorteerder (rechtdoor en schuin); de zwenkarm-sorteerder klikt anders (zie hieronder). Een **draaitafel** heeft vier eind-punten (links, rechts, voor, achter), elk zowel *in* als *uit*; een **kettingovername** of **wielsorteerder** heeft een *in* aan de achterkant en een *uit* rechtdoor en aan beide zijkanten, bij 90° recht naar buiten en bij een schuine hoek (45°, of 30° t/m 75°) op x = breedte/2 ÷ tan(hoek) − lengte/2 + 0,15 m (∓breedte/2; bij de wielsorteerder van 45° op x ≈ +0,05 m) onder die hoek: daar passeert het midden van een doos de rand van de sorteerder (gemeten), dus een band die er aansluit ligt op de baan van de dozen. Een rechte band die je met zijn begin of eind binnen 0,25 m van zo'n schuine uitgang houdt, draait om dat eind naar 45° en klikt |
+| Draaien | `R` en de knop *Draai 90°* draaien altijd een kwartslag (een groep om zijn midden; in *Vrij* om het midden op de millimeter). Het veld *Draaiing* gaat in *Raster* per 15° en in *Vrij* per graad. Een band die niet op een kwartslag staat, klikt aan het eind van een andere band en neemt de hoek ervan over |
 | Hoogte | Veld *Hoogte (m)*. Een band, bocht, sorteerder, draaitafel, emitter of remover die hoger staat dan zijn poten reiken krijgt vanzelf een onderstel |
 | Instellingen | Per soort onderdeel: snelheid, altijd aan, interval en aandeel hoge dozen van een emitter, bereik van een sensor, wel of geen paal. Maten die bij het model horen zijn niet instelbaar |
-| Hernoemen | Naam aanpassen en Enter — de tags van het onderdeel krijgen dezelfde naam |
+| Hernoemen | Naam aanpassen en Enter — de tags van het onderdeel krijgen dezelfde naam en houden hun adressen |
+| Adres kiezen | Bij *Aansluitingen* rechts, of in de kolommen *Adres* en *PLC-variabele* van de I/O-lijst (alleen bij ontwerpen); zie *Zelf een adres kiezen* |
 | Kopiëren | `Ctrl+D` of *Dupliceer* zet een kopie ernaast; `Ctrl+C` en `Ctrl+V` plakken een kopie bij de muis. Hoogte, draaiing en instellingen gaan mee |
 | Ongedaan maken / opnieuw | `Ctrl+Z` / `Ctrl+Y` of de pijlen in de werkbalk (100 stappen; een nieuwe of geopende scène begint opnieuw) |
 | Verwijderen | `Del` of de knop |
 | Stoppen met plaatsen / deselecteren | `Esc` |
 | Camera | Rechtermuisknop slepen, muiswiel; `F` focus op de selectie, `Home` hele scène; beeldknoppen rechtsboven |
 
-**Overlap**: staan twee banden, bochten, sorteerders of draaitafels door elkaar, dan staat dat als waarschuwing in de statusbalk en staat er om elk van die onderdelen een oranje, doorzichtige doos in het 3D-beeld. De markering verdwijnt zodra de overlap weg is en je ziet haar niet in de simulatiemodus. Het is alleen een waarschuwing. Sensoren, emitters, removers, rails en stops horen op of over een band en tellen niet mee; stations ook niet, omdat banen daar in het frame steken.
+**De punten** (lokaal, voor draaiing 0; een positieve draaiing draait +X naar −Z):
+
+| Onderdeel | Punt | Plek | Rijrichting | Soort |
+|-----------|------|------|-------------|-------|
+| Draaitafel (straal R) | achter, voor, links, rechts | (−R, 0), (+R, 0), (0, −R), (0, +R) | langs ±X, ±Z | elk punt *in* en *uit* |
+| Kettingovername en wielsorteerder (lengte L, breedte W, hoek a) | in | (−L/2, 0) | +X | in |
+| | rechtdoor | (+L/2, 0) | +X | uit |
+| | links | ((W/2) ÷ tan a, −W/2) | (cos a, −sin a) | uit |
+| | rechts | ((W/2) ÷ tan a, +W/2) | (cos a, +sin a) | uit |
+
+Bij 90° (kettingovername) staan de zij-uitgangen recht naar buiten; bij 45° (wielsorteerder) onder 45°. De schuine uitgang ligt op x = breedte/2 ÷ tan(hoek) − lengte/2 + 0,15 (in m, t.o.v. het midden): bij 45° op 0,05 m, bij 90° op 0. De 0,15 m is de helft van de standaarddoos (0,30 m): de doos draait zodra hij met zijn voorkant op de wielen ligt en loopt vanaf het punt waar hij er helemaal op ligt in een rechte lijn onder de hoek van de wielen verder. Gemeten met een dek van 1,0 m (breedte 0,8 m) bij 30°, 45°, 60° en 75°, en met een dek van 1,4 m bij 45°: de lijn begint 0,13 tot 0,17 m na het begin van het dek en de dozen lopen binnen 2 cm van de middellijn van een band die op de uitgang klikt. Een grotere doos draait waarschijnlijk later, en dan ligt de baan naast de uitgang (niet nagemeten). Onder 30° ligt het punt voorbij het eind van het dek (de doos loopt dan over de voorkant af), en tussen 75° en 90° is niets gemeten; de bibliotheek heeft alleen 45° (wielsorteerder) en 90° (kettingovername). Een andere hoek of lengte stel je alleen in via `"angle"` of `"length"` in `params` van het onderdeel in het scènebestand (de editor heeft er geen veld voor; het model blijft de wielen van 45° tonen). Een band aan de zijkant van een draaitafel klikt ook als de tafel in de thuisstand staat: hij is bedoeld voor de gedraaide stand.
+
+**Overlap**: staan twee banden, bochten, sorteerders of draaitafels door elkaar, dan staat dat als waarschuwing in de statusbalk en staat er om elk van die onderdelen een oranje, doorzichtige doos in het 3D-beeld. De markering verdwijnt zodra de overlap weg is en je ziet haar niet in de simulatiemodus. Het is alleen een waarschuwing. Sensoren, emitters, removers, rails en stops horen op of over een band en tellen niet mee; stations ook niet, omdat banen daar in het frame steken. De controle gebruikt de rechthoek van het onderdeel op de vloer, ook als die onder een hoek staat; twee banden onder 30° naast elkaar waarschuwen dus niet. Twee onderdelen waarvan een uitgang precies op een ingang aansluit (aan elkaar geklikt) tellen niet als overlap, ook al steekt de hoek van de band in de sorteerder.
 
 **Vloer**: de vloer is standaard 14 × 10 m. Kies in het menu *Scène* de keuze **Vloer…** en vul de lengte (langs X) en de breedte (langs Z) in, tussen 4 en 60 m, in stappen van 0,5 m. De vloer is een grijs vlak met een gele lijn een meter van de rand; hij wordt in code op maat gemaakt. De knop *Alles* en de velden *X* en *Z* volgen de maat, en met de muis kun je alleen op de vloer plaatsen (via de bewerkingen in de zelftests kan elke plek). De maat staat in het scènebestand als `"floor": [lengte, breedte]`; zonder dat veld is de vloer 14 × 10 m, dus bestaande scènes veranderen niet. Een nieuwe vloermaat is één stap voor ongedaan maken.
 
@@ -124,19 +139,19 @@ Klik op **▶ Simuleren** om terug te gaan. De scène en de tags worden dan opni
 
 ### Wat werkt en wat alleen te zien is
 
-De library bevat 102 assets (zie [LIBRARY.md](LIBRARY.md)). In de library heeft een onderdeel zonder gedrag een grijze naam.
+De library bevat 104 assets (zie [LIBRARY.md](LIBRARY.md)). In de library heeft een onderdeel zonder gedrag een grijze naam.
 
 | Soort | Onderdelen | In de simulatie |
 |-------|------------|-----------------|
-| Conveyors | bandtransporteurs 2/4/6 m, aftakband, weegband, band met doorgang, rollenbanen 2/4/6 m, laadbaan, de twee MVP-banden | Transporteren dozen; één actuator-tag per conveyor, met *Twee richtingen* een tweede voor achteruit (zie hieronder); de weegband geeft ook een gewicht (analoog) |
-| Hellende band | hellende band | Voert dozen en pallets 1,0 m omhoog, of omlaag met de instelling *Omlaag*; één actuator-tag (zie hieronder) |
+| Conveyors | bandtransporteurs 2/4/6 m, aftakband, weegband, band met doorgang, rollenbanen 2/4/6 m, laadbaan, de twee MVP-banden | Transporteren dozen; één actuator-tag per conveyor, met *Twee richtingen* een tweede voor achteruit en met *Snelheid via PLC* een getal voor de snelheid (zie hieronder); de weegband geeft ook een gewicht (analoog) |
+| Hellende band | hellende band | Voert dozen en pallets 1,0 m omhoog, of omlaag met de instelling *Omlaag*; één actuator-tag, met *Twee richtingen* en *Snelheid via PLC* meer (zie hieronder) |
 | Pusher | pusher | Actuator-tag + sensoren "back" en "front"; met *Bistabiel ventiel* een tweede actuator-tag "retract" (zie hieronder) |
 | Sensor | diffuse sensor (photo-eye), capacitieve, inductieve en reflectiesensor, lichtscherm, vision-sensor | Eén sensor-tag per sensor; het lichtscherm telt ook de onderbroken stralen en de vision-sensor geeft het soort item als getal (zie hieronder) |
 | Encoder | incrementele encoder | Twee sensor-tags, A en B (zie hieronder) |
 | Veiligheidsdeur | veiligheidsdeur | Aanklikken; één sensor-tag, TRUE zolang de deur dicht is (zie hieronder) |
 | Emitter, remover | emitter-portaal (dozen), emitter voor pallets, emitters voor grondstof (blauw, groen, metaal), twee afvoerkappen | Emitter heeft een actuator-tag en een keuzelijst *Item* (zie hieronder); removers tellen |
 | Geleiderail | rail | Houdt dozen op de band |
-| Bochten | bochtband 90° (straal 1,0 m), rollenbocht 90° (straal 1,5 m) | Voeren dozen door de bocht; één actuator-tag per bocht |
+| Bochten | bochtband 90° (straal 1,0 m), rollenbocht 90° (straal 1,5 m) | Voeren dozen door de bocht; één actuator-tag per bocht, met *Snelheid via PLC* ook een getal voor de snelheid (zie hieronder) |
 | Stops | stopblad, rollenstop | Blad komt omhoog en houdt dozen tegen zolang de tag aan staat; één actuator-tag |
 | Knoppen | drukknop groen/rood/blauw, noodstop, keuzeschakelaar | Aanklikken in de simulatie; één sensor-tag per knop (zie hieronder) |
 | Lampen | signaallamp groen/geel/rood, waarschuwingslamp, signaalzuil | Branden zolang hun actuator-tag aan staat; de signaalzuil heeft er drie |
@@ -185,7 +200,28 @@ Twee klassieke oefeningen: **vergrendelen** (twee uitgangen die nooit samen aan 
 - De sensoren `<naam> back` en `<naam> front` van de pusher blijven gelijk. Na een reset staat de pusher achteraan met het ventiel op *in*.
 - **De melding**: zolang twee uitgangen tegelijk aan zijn staat er één regel in de statusbalk (bijvoorbeeld *Conveyor: vooruit en achteruit tegelijk*), en bij het begin één regel in de console (`PLC-fout: …`). Geen dialoog en geen extra tag: het is een fout in het PLC-programma, niet in de app.
 - **Afwijking van plan 12**: daar stond ook dat een bistabiele pusher met beide spoelen uit halverwege blijft staan. Dat kan niet samen met "een puls van 0,2 s brengt hem helemaal uit" uit hetzelfde plan; gebouwd is het gedrag van een echt 5/2-bistabiel ventiel. Een ventiel met een middenstand (5/3) is er niet.
-- Bochten hebben (nog) geen tweede richting.
+- Bochten hebben geen tweede richting; wel *Snelheid via PLC* (zie hieronder).
+
+### Snelheid via PLC
+
+Zo stuur je een band zoals een frequentieregelaar: een startbit en een snelheid als getal. Met de potentiometer en het display van *Potentiometer, display en sirene* kun je dan draaiknop → PLC → bandsnelheid bouwen. De instelling *Snelheid via PLC* (`speedFromPlc`) staat standaard uit, per band.
+
+| *Twee richtingen* | *Snelheid via PLC* | Tags (actuator) |
+|-------------------|--------------------|-----------------|
+| uit | uit | `<naam>` (zoals altijd) |
+| aan | uit | `<naam>` en `<naam> reverse` |
+| uit | aan | `<naam>` en `<naam> speed` |
+| aan | aan | `<naam>`, `<naam> reverse` en `<naam> speed` |
+| *Altijd aan* | | Geen tags; beide vinkjes zijn grijs |
+
+- `<naam> speed` is een analoge tag (`INT`, input register, `%QW`, in de GVL `IO.o<Naam>Speed`) van **0 tot 100 %**, in stappen van 1 %. 100 % is de *Snelheid (m/s)* van de band: een band van 0,6 m/s op 50 is 0,30 m/s, een rollenbaan van 0,45 m/s op 20 is 0,09 m/s.
+- **`<naam>` blijft de startbit** en houdt zijn adres; een andere tag verschuift niet. De band loopt alleen als de startbit aan staat (met *Twee richtingen*: precies één van de twee bits) **én** het getal groter is dan 0. Een PLC-programma dat alleen aan en uit doet, laat de band dus stilstaan zolang niemand een snelheid schrijft. Op 0 % met de startbit aan staat de band stil, zonder melding; beide richtingen aan blijft een conflict, ook als het getal 0 is.
+- **Buiten het bereik** wordt afgeknipt: een PLC die 150 schrijft geeft 100 %, −20 geeft 0 %. De tag-tabel toont het afgeknipte getal. Een force in de tag-tabel (het getalveld, zoals bij de tank) wordt ook afgeknipt; leeg laat hem los.
+- **Aanlooptijd (s)** (`rampTime`, 0 tot 10 s in stappen van 0,1, standaard 0; grijs zonder *Snelheid via PLC*): met 0 volgt de band het getal meteen. Anders gaat de snelheid in een rechte lijn naar het doel, 100 % per aanlooptijd, bij optrekken en bij afremmen: met 2 s duurt 0 → 100 % twee seconden en 0 → 50 % één. Zet je de startbit uit, dan remt de band af in hooguit de aanlooptijd. Bij een omkering (*Twee richtingen*) remt hij eerst af tot stilstand en trekt dan op in de andere richting. Een reset stopt de band meteen. De aanloop loopt in simulatietijd: in pauze staat hij stil en hij volgt de tijdschaal. Beeld en rollen van de band volgen de echte snelheid.
+- **Bochten** (bochtband en rollenbocht) hebben *Snelheid via PLC* en *Aanlooptijd* ook, zonder tweede richting.
+- **Cijfers**: de aan-tijd is die van de startbit (en van `<naam> reverse`); een band op 0 % met de startbit aan telt als aan, en `<naam> speed` staat niet in de tabel. De encoder telt de echte afstand, dus ook bij een lagere snelheid.
+- **Ingebouwde test-PLC**: heeft de band *Conveyor* van de MVP-scène deze instelling, dan past de test-PLC niet meer en is de knop uit: hij schrijft geen snelheid, dus de band zou stilstaan.
+- Wil je alleen kijken wat een snelheid doet, zonder PLC: zet in de tag-tabel een force op `<naam>` (1) en op `<naam> speed` (bijvoorbeeld 50).
 
 ### Een bocht aansluiten
 
@@ -208,7 +244,7 @@ Bandtransporteurs van 0,8 m breed met de bovenkant op 0,8 m. Ze doen hetzelfde a
 
 **Hellende band plaatsen**: de origin ligt halverwege de helling, op 1,3 m. Het lage eind sluit zo aan op een band van 0,8 m en het hoge eind op een band van 1,8 m; die hoge band zet je met het veld *Hoogte (m)* op 1,8 en krijgt dan vanzelf een onderstel. Voorbeeld: band 2 m op (0; 0), hellende band op (3; 0), band 2 m op (6; 0) met hoogte 1,8. Dozen en pallets worden langs de helling meegevoerd met de snelheid van de band (0,6 m/s langs het oppervlak). De eigen poten staan op de vloer.
 
-**Omlaag**: de band stijgt altijd naar lokaal +X. Wil je dozen naar beneden voeren, draai de band dan 180° (het hoge eind ligt dan aan het begin van je lijn) en zet de instelling *Omlaag* aan: hij loopt dan van het hoge naar het lage eind. Dat is een instelling, geen tag; van richting wisselen met de PLC kan niet.
+**Omlaag**: de band stijgt altijd naar lokaal +X. Wil je dozen naar beneden voeren, draai de band dan 180° (het hoge eind ligt dan aan het begin van je lijn) en zet de instelling *Omlaag* aan: hij loopt dan van het hoge naar het lage eind. Dat is een instelling, geen tag; van richting wisselen met de PLC kan met de instelling *Twee richtingen* (zie *Band in twee richtingen en bistabiele pusher*).
 
 ### Glijgoten, vrije rollen, uitlijner en hoekaanslag
 
@@ -312,7 +348,9 @@ Een deur die je aanklikt in de simulatiemodus, zoals een knop. Eén sensor-tag m
 
 **Wielsorteerder plaatsen**: zet hem tussen twee banden in, met dezelfde draaiing. Zet de zijbaan haaks tegen de zijkant, met het midden ter hoogte van het midden van de sorteerder. Voorbeeld: band tot x = 1, sorteerder op (1,5; 0), volgende band vanaf x = 2; zijbaan naar links op (1,5; −1,5) met draaiing 90°.
 
-**Zwenkarm plaatsen**: de origin is het draaipunt. Zet de paal 0,5 m naast het midden van een band van 0,8 m breed, met dezelfde draaiing als de band; in rust wijst de arm stroomafwaarts en ligt hij naast de band. De arm zwenkt naar de kant van lokaal +Z, dus zet de paal aan de andere kant dan de zijbaan. Dozen verlaten de band ongeveer 0,5 tot 1,0 m voorbij het draaipunt. Voorbeeld: band langs +X door (0; 0), zwenkarm op (0; −0,5), zijbaan op (0,75; 1,5) met draaiing 270°.
+**Zwenkarm klikt naast een band**: sleep de zwenkarm-sorteerder (of plaats hem uit de library) met zijn draaias binnen 0,25 m van de lijn naast de rand van een rechte, vlakke band op dezelfde hoogte (± 1 cm), aan de linker- of de rechterkant, dan springt hij naar die lijn: de draaias komt op de instelling *Afstand tot de band* (standaard 0,1 m) buiten de rand, de arm krijgt de draaiing van de band en wijst stroomafwaarts. Langs de band volgt hij de muis (op het raster, in *Vrij* op de millimeter), maar nooit zo ver dat de arm voorbij het eind van de band steekt. Een groene stip staat op de draaias; `Alt` zet het klikken uit. Links van de band (gezien in de rijrichting) duwt hij de dozen naar rechts; rechts van de band zet de editor de instelling *Kant: rechts* zelf aan, en dan zwenkt de arm gespiegeld en duwt hij naar links. Slepen, klikken en de kant zijn één stap voor ongedaan maken. Een band met *Twee richtingen* heeft twee rijrichtingen: de arm wijst dan stroomafwaarts voor de richting die bij de kant past, en hij sorteert maar in die ene richting. Staan twee banden dicht bij elkaar, dan wint de dichtstbijzijnde rand. Een zwenkarm zonder de instelling *Kant* is *links*; bestaande scènes veranderen dus niet.
+
+**Zwenkarm met de hand plaatsen**: de origin is het draaipunt. Zet de paal 0,5 m naast het midden van een band van 0,8 m breed, met dezelfde draaiing als de band; in rust wijst de arm stroomafwaarts en ligt hij naast de band. De arm zwenkt naar de kant van lokaal +Z (met *Kant: rechts* naar −Z), dus zet de paal aan de andere kant dan de zijbaan. Dozen verlaten de band ongeveer 0,5 tot 1,0 m voorbij het draaipunt. Voorbeeld: band langs +X door (0; 0), zwenkarm op (0; −0,5), zijbaan op (0,75; 1,5) met draaiing 270°.
 
 Let op: de arm zwenkt in 0,4 s uit. Een doos die op dat moment in de weg staat wordt van de band geslagen. Zwenk dus vóórdat de doos er is, bijvoorbeeld op een sensor een stuk stroomopwaarts. Met `"swingSpeed"` (graden per seconde) en `"angle"` in `params` pas je dat aan.
 
@@ -398,6 +436,15 @@ De kolommen staan 1,5 m uit elkaar, de niveaus 1,2 m. Kijk langs de gang in de r
 | `<naam> at target` | naar de PLC | De kraan staat stil op het vak dat de doelbits aangeven |
 | `<naam> error` | naar de PLC | `go` met een nummer dat niet bestaat, of met de vorken niet in het midden. De kraan beweegt dan niet; de volgende geldige `go` wist de fout |
 
+*Doelvak als getal* (eigenschap *Doelvak als getal* aan, *Jog-bediening* uit): in plaats van de vier doelbits één analoge tag.
+
+| Tag | Richting | Betekenis |
+|-----|----------|-----------|
+| `<naam> target` | van de PLC | Het vaknummer 0–13 als `INT` (input register, `%QW`, in de GVL `IO.o<Naam>Target : INT`). Het hele `INT`-bereik is toegestaan: een nummer dat niet bestaat (14, 15, −1, 200) wordt **niet** afgeknepen maar geeft `error` bij `go` |
+| `<naam> go`, `busy`, `at target`, `error` | | Zoals hierboven |
+
+`go` leest het nummer op de opgaande flank; een ander getal tijdens de rit verandert de rit niet, maar zet `at target` uit. **Schrijf het getal in dezelfde scan als `go`, of eerder.** Een PLC die eerst `go` zet en het getal een scan later schrijft, stuurt de kraan naar het vorige vak. De app houdt het bit en het getal van één uitwisseling bij elkaar, maar kan niet raden wat de PLC bedoelde. Zet je de eigenschap aan of uit in een scène die al adressen heeft, dan houden de andere tags hun adres; de vier vrijgekomen bitadressen blijven vrij.
+
 *Jog-modus* (eigenschap *Jog-bediening* aan; vervangt `target 1` t/m `error`):
 
 | Tag | Richting | Betekenis |
@@ -441,6 +488,19 @@ Een kleine knikarm met **zes draaiende assen** en een zuignap, op een sokkel. Fo
 
 De items liggen zo 0,5 m van de as van de robot.
 
+**Drie maten.** Naast de kleine robot zijn er twee grotere, met dezelfde tags en dezelfde bediening. Alle drie zijn eigen ontwerpen; de kengetallen zijn alleen een orde van grootte van robots met zo'n bereik. Grotere robots draaien hun assen langzamer en tillen meer.
+
+| | Robotarm 6 assen | Robotarm 6 assen groot | Robotarm 6 assen extra groot |
+|--|------------------|------------------------|------------------------------|
+| Bereik (tot het midden van de pols) | 0,58 m | 1,39 m | 1,99 m |
+| Sokkel (standaard) | 0,75 m | 0,30 m | 0 m (op de vloer) |
+| Maximale last | 3 kg | 12 kg | 25 kg |
+| Snelheid as 1 t/m 6 (°/s, bij 100 %) | 250 / 250 / 250 / 320 / 320 / 420 | 200 / 200 / 200 / 300 / 300 / 400 | 130 / 115 / 120 / 180 / 180 / 260 |
+
+Met het grote model pak je een doos van de verre kant van een band van 1,05 m; met het extra grote reik je over twee banden naast elkaar.
+
+**Maximale last.** De instelling *Max. last (kg)* (1–50) zegt hoe zwaar het item mag zijn dat de zuignap vasthoudt. Is het item zwaarder, dan pakt de zuignap het niet: `<naam> item` blijft uit en `<naam> error` gaat aan tot `grip` weer uit gaat (of tot de volgende geldige `go`). Elk item heeft een massa in de library (doos klein 1 kg, middel 2 kg, groot 4 kg, pallet 15 kg). **De kleine robot tilt nu hoogstens 3 kg**: een scène waarin hij een grote doos (4 kg) pakt, werkt niet meer. Zet dan een grotere robot neer of verhoog *Max. last*.
+
 **Posities.** Positie 0 is altijd *home*: alle assen op 0, de bovenarm rechtop, de onderarm vooruit en de zuignap recht omlaag. Home kan niet worden gewijzigd. Posities 1 tot 15 leer je in het eigenschappenpaneel (ontwerpmodus):
 
 - De lijst *Posities* toont home en de geleerde posities. Een klik zet de arm op die positie.
@@ -452,7 +512,7 @@ Elke wijziging van de posities is één stap voor ongedaan maken. De posities ho
 
 | Tag | Richting | Betekenis |
 |-----|----------|-----------|
-| `<naam> pos 1`, `pos 2`, `pos 4`, `pos 8` | van de PLC | Nummer van de positie, binair (0 = home) |
+| `<naam> pos 1`, `pos 2`, `pos 4`, `pos 8` | van de PLC | Nummer van de positie, binair (0 = home); met *Positie als getal* vervangen door `<naam> pos` (hieronder) |
 | `<naam> go` | van de PLC | Opgaande flank: beweeg naar die positie |
 | `<naam> grip` | van de PLC | Zuignap houdt vast zolang aan |
 | `<naam> busy` | naar de PLC | De robot beweegt |
@@ -461,6 +521,25 @@ Elke wijziging van de posities is één stap voor ongedaan maken. De posities ho
 | `<naam> error` | naar de PLC | De laatste `go` noemde een positie die niet geleerd is; de arm bleef staan. De volgende geldige `go` wist de fout |
 
 Een nieuwe `go` tijdens een beweging wordt **genegeerd**: wacht op `busy` uit (of `at pos`) voordat je de volgende geeft. Zet de bits vóór of tegelijk met de flank op `go`.
+
+**Positie als getal.** De eigenschap *Positie als getal* vervangt de vier bits `pos 1` … `pos 8` door één analoge tag `<naam> pos` (`INT`, input register, `%QW`, `IO.o<Naam>Pos : INT`). Het hele `INT`-bereik is toegestaan: 9 (niet geleerd), 16 en −1 geven `error` bij `go`, de arm beweegt niet. De rest (`go`, `grip`, `busy`, `at pos`, `item`, `error`) blijft. Net als bij de kraan: schrijf het getal in dezelfde scan als `go`, of eerder.
+
+**Doel als punt.** De eigenschap *Doel als punt* voegt toe, **naast** de geleerde posities (die blijven werken):
+
+| Tag | Richting | Betekenis |
+|-----|----------|-----------|
+| `<naam> x`, `<naam> y`, `<naam> z` | van de PLC | De grijperpunt in millimeters ten opzichte van de voet, als `INT` (geen afknijpen) |
+| `<naam> rz` | van de PLC | De draaiing van de grijper om de verticaal in graden, als `INT` |
+| `<naam> go point` | van de PLC | Opgaande flank: ga naar x, y, z met de grijper omlaag, in een boog (PTP, zoals `go`) |
+| `<naam> go line` | van de PLC | Opgaande flank: ga naar x, y, z en `rz` langs een **rechte lijn** |
+
+De assen zijn die van de robot zelf, dus mee gedraaid met de draaiing van het onderdeel: **x** vooruit (de richting van de arm in home, bij draaiing 0° naar +X), **y** omhoog, **z** zijwaarts (de Z-as van de scène, bij draaiing 0° dus dezelfde richting), allemaal gemeten vanaf de voet op de sokkel; het nulpunt is dus de plek waar de arm op de sokkel staat. In de editor staat onder de grijperpunt wat de PLC voor de huidige stand zou schrijven. **rz** is de richting van de X-as van de flens, van boven gezien, gemeten vanaf de X-as van de robot en positief de kant op waar as 1 bij positieve hoeken naartoe draait (+X naar −Z); in home is `rz` 0. Een `rz` buiten het bereik van as 6 (± 400°) geeft `error`. Van de hoeken die dezelfde stand geven (een hele slag uit elkaar) kiest de robot de dichtstbijzijnde bij de huidige stand van as 6.
+
+- `go point` en `go line` werken alleen als de arm niet beweegt, en lezen x, y, z en `rz` op de flank. Een punt buiten bereik geeft `error`; de arm beweegt niet. De volgende geldige `go`, `go point` of `go line` wist de fout.
+- `at pos` betekent na `go point` of `go line`: de arm staat stil op het punt (± 1 mm) en x, y, z en `rz` zijn niet veranderd sinds de flank. Na `go` betekent het wat het bij de posities betekent.
+- **`go line`** beweegt de grijperpunt in een rechte lijn van waar hij nu is naar het punt, en laat de draaiing gelijkmatig meegaan. Hij begint met de grijper omlaag (home, of na een `go point` of `go line`); een stand met de grijper schuin geeft `error`. De hele lijn wordt vooraf in stappen van 5 mm doorgerekend: is één punt onbereikbaar, valt een as buiten zijn bereik, of springt een as tussen twee stappen meer dan 10° (een stand die omklapt, zoals vlak langs de voet), dan geeft `go line` `error` en beweegt er **niets**. De arm stopt dus nooit halverwege. Een lijn recht door de voet kan nooit.
+- De snelheid langs de lijn is de eigenschap *Baansnelheid (mm/s)* (10–1000, standaard 250) maal *Snelheid (%)*. Zou een as daarbij sneller moeten draaien dan zijn topsnelheid, dan duurt de hele beweging langer; de lijn blijft recht.
+- De arm heeft geen collider: ook een rechte lijn gaat door een band heen als je hem zo leert. Een punt vlak boven een band kan met `go point` via een boog door die band gaan; gebruik `go line` of een tussenpunt.
 
 **Beweging.** Van positie naar positie in asruimte (*PTP*): elke as draait rechtstreeks van zijn begin- naar zijn eindhoek en alle assen komen tegelijk aan; de traagste as bepaalt de duur. Topsnelheden 250, 250, 250, 320, 320 en 420 °/s; de instelling *Snelheid (%)* (5–100, standaard 40) neemt daar een deel van. Tussen twee posities zwaait de arm dus in een **boog**, geen rechte lijn. Wie over een rand moet, leert een tussenpositie erboven; dat hoort bij de les.
 
@@ -474,7 +553,7 @@ Een nieuwe `go` tijdens een beweging wordt **genegeerd**: wacht op `busy` uit (o
 4. Positie 1, dan 3, dan 4 (`grip` blijft aan).
 5. `grip` uit; positie 3. Volgende item; aan het eind positie 0 (home).
 
-**Beperkingen**: de arm zelf heeft **geen collider**: hij gaat door banden, dozen en zichzelf heen, en er is geen botsingscontrole. Een verkeerd geleerde positie steekt de arm dus zonder melding door een band. Geen rechte banen in de ruimte, geen besturing met getallen (doel in mm of ashoeken via Modbus) en geen grotere variant die over een band reikt; dat komt alleen op verzoek. Een deksel dat de robot op een basis zet wordt (anders dan bij pick & place) geen eindproduct.
+**Beperkingen**: de arm zelf heeft **geen collider**: hij gaat door banden, dozen en zichzelf heen, en er is geen botsingscontrole. Een verkeerd geleerde positie steekt de arm dus zonder melding door een band. Een rechte baan en een doel in millimeters kan met *Doel als punt*, zie hierboven; ashoeken als getal en een grotere variant die over een band reikt bestaan niet. Een deksel dat de robot op een basis zet wordt (anders dan bij pick & place) geen eindproduct.
 
 ### Palletiseerder
 
@@ -641,6 +720,29 @@ Het niveau stijgt met *max. vuldebiet* × vulklep en daalt met *max. afvoerdebie
 
 Een reset maakt de tank leeg en zet beide kleppen dicht.
 
+## Bedieningspaneel (plan 42)
+
+Een scène kan een **bedieningspaneel** hebben: losse elementen met een eigen tag, zonder 3D-onderdeel. Je ontwerpt het in *Ontwerpen* met **Scène ▾ → Bedieningspaneel…** en bedient het tijdens het simuleren.
+
+**De vaste drie.** Bovenaan het venster staat een vinkje *Start button, Stop button en Run lamp (vaste tags van de simulator)*. Een bestaande scène heeft het aan en blijft precies zoals ze was; een scène die je met **Scène ▾ → Nieuw** begint heeft het uit. Staat het uit, dan bestaan de drie tags niet, hun adressen komen vrij en de werkbalk heeft geen *Start*, *Stop* en lampje. Een PLC-project dat ze gebruikt moet dan mee veranderen; ook de ingebouwde test-PLC heeft ze nodig (de knop is uit zolang ze ontbreken). Het vinkje weer aanzetten kan alleen als geen onderdeel of element nog een van de drie namen heeft ("Rename '…' first."). `Sim running` blijft altijd.
+
+**Elementen.** Een element heeft een naam (ook de naam van zijn tag; namen zijn uniek over alle tags van de scène), een tekst op het paneel en, voor drie soorten, een kleur (groen, rood, geel, blauw of wit).
+
+| Soort | Tag | Gedrag |
+|-------|-----|--------|
+| Drukknop | sensor, bool | `TRUE` zolang hij is ingedrukt |
+| Schakelaar | sensor, bool | een klik zet hem aan, nog een klik uit |
+| Noodstop | sensor, bool | verbreekcontact: `TRUE` als hij **niet** is ingedrukt; altijd rood |
+| Lamp | actuator, bool | brandt als de tag `TRUE` is |
+| Draaiknop | sensor, `Int` 0–1000 | slepen of muiswiel, stappen van 50; met een startwaarde |
+| Display | actuator, `Int` | toont het getal, met 0 tot 4 decimalen |
+
+De elementen staan in **rijen** (hooguit 8 rijen van 12 elementen). In het ontwerpvenster zet je met **+** achter een rij een element erbij en met **Nieuwe rij** een rij; je klikt een tegel aan voor zijn instellingen (naam, tekst, kleur, startwaarde, decimalen) en **✕ Verwijder** haalt hem weg. Een tegel verslepen naar een andere plek of rij verandert geen tag en geen adres. Elke wijziging is één stap voor ongedaan maken. Een nieuw element krijgt het laagste vrije adres; de tags staan in de tag-tabel (met force), de trace, de test-API, de I/O-lijst (deel *Operator panel*), de CSV en de GVL-export.
+
+**Bedienen.** Het paneel staat in een strook onder de werkbalk (met ▾ klap je hem in; zonder elementen is er geen strook). Een drukknop is ingedrukt zolang je de muisknop vasthoudt; een schakelaar en een noodstop wisselen bij een klik; een draaiknop draai je met de schuif of het muiswiel. Een reset van de scène zet de knoppen los, de schakelaars uit, de noodstop terug en de draaiknoppen op hun startwaarde.
+
+**Losmaken.** De knop **⧉** rechtsboven in de 3D-weergave haalt het hele paneel (ook de vaste drie) uit de werkbalk en zet het in een venster van Windows, bijvoorbeeld op een tweede scherm. Sluit je het venster of klik je nogmaals op ⧉, dan komt het paneel terug. Ladderlane onthoudt of het los was en waar het venster stond; is dat scherm er niet meer, dan komt het venster op het scherm van het hoofdvenster. Toetsen in het losse venster gaan niet naar het hoofdvenster.
+
 ## Tijdschaal
 
 De simulatie kan trager of sneller lopen: ×0,25, ×0,5, ×1, ×2 of ×4. Kies met `«` en `»` in de werkbalk of met `+` en `−`. Langzaam zie je wat er in één scan gebeurt; snel loopt een lange proef sneller door. Elke physics-stap blijft 1/120 s simulatietijd: bij ×4 rekent de app 480 stappen per seconde, bij ×0,25 er 30. De statusbalk toont de simulatietijd en, als de schaal niet ×1 is, de schaal in oranje.
@@ -664,7 +766,19 @@ De knoppen staan in het menu **Scène ▾** in de werkbalk (ontwerpmodus).
 | **Importeren…** | Leest een scènebestand van een plek naar keuze |
 | **Beschrijving…** | Een korte tekst over de scène (hoogstens 400 tekens): wat het is en wat de PLC moet doen. De galerij toont de eerste twee regels. Eén stap voor ongedaan maken |
 
-De eigen scènemap is `%APPDATA%\Godot\app_userdata\FactorySim\scènes\`. Opslaan en exporteren schrijven hetzelfde bestandsformaat; openen en importeren lezen hetzelfde. Een bestand dat geen scène is wordt geweigerd en verandert niets aan de geladen scène. Onderdelen waarvan het asset niet in de library zit worden overgeslagen en gemeld.
+De eigen scènemap is `%APPDATA%\Ladderlane\scènes\`. Opslaan en exporteren schrijven hetzelfde bestandsformaat; openen en importeren lezen hetzelfde. Een bestand dat geen scène is wordt geweigerd en verandert niets aan de geladen scène. Onderdelen waarvan het asset niet in de library zit worden overgeslagen en gemeld.
+
+### Het programma bij de scène
+
+Het programma van de ingebouwde PLC (zie `PLC.md`) staat in een eigen bestand naast de scène, met dezelfde naam: bij `lijn.fsscene.json` hoort `lijn.fsplc.json`, ook bij een oud `.fslevel.json` en bij een naam met punten erin. Het scènebestand krijgt er geen veld voor en is precies hetzelfde met of zonder programma ernaast.
+
+- **Opslaan** en **Exporteren…** schrijven de scène en het programma samen onder dezelfde naam; bij *Exporteren…* komt het programma naast het gekozen bestand. Een scène waarvoor nooit een programma is gemaakt, krijgt geen programmabestand. Staat er al een programmabestand op die plek, dan wordt het vervangen, ook door een leeg programma: zo komt een programma dat je hebt leeggemaakt niet terug. Bij een voorbeeldscène komt het programma bij *Opslaan* in de eigen scènemap, net als de scène. In het programmeervenster doet *Project ▾ → Opslaan* (Ctrl+S) hetzelfde als *Opslaan* in het hoofdvenster.
+- **Openen…**, **Importeren…**, een scène uit *Recent*, de scène van de vorige sessie, `--scene=` en `POST /api/scene/open` laden het programma met dezelfde naam als het er is. Anders begint het programmeervenster met een leeg `PLC_PRG`; het programma van de scène ervoor blijft nooit staan. De PLC start niet vanzelf.
+- Een programmabestand dat niet te lezen is (geen programma, kapot of van een nieuwere versie) geeft een melding; de scène opent gewoon, met een leeg `PLC_PRG`. *Opslaan* overschrijft zo'n bestand niet zonder te vragen: eerst komt de vraag of het vervangen mag, en bij *Nee* is er niets opgeslagen, ook de scène niet.
+
+- **Programma openen…** (in het programmeervenster, *Project ▾*) laadt een ander programmabestand (`.fsplc.json`, ook dat van een andere scène) in de scène die open is, na een vraag als het programma wijzigingen heeft die nog niet zijn opgeslagen. De PLC stopt. De I/O-tabel en de balk boven de editor laten zien wat niet bij deze scène past (nieuw, weg, hernoemd), zoals na een wijziging van de scène. Het gekozen bestand verandert niet; bij het volgende *Opslaan* is het geopende programma het programma van deze scène en vervangt het het bestand naast de scène. Een bestand dat niet te lezen is, geeft een melding en laat het programma zoals het was.
+- **Programma opslaan als…** schrijft een kopie van het programma naar een plek naar keuze (`.fsplc.json` wordt aan de naam gezet als dat ontbreekt). De koppeling met de scène blijft: het programmabestand naast de scène en de stand *opgeslagen* veranderen niet.
+- **Exporteren als ST…** en **Importeren uit ST…** (ook *Project ▾*) brengen `PLC_PRG` als één tekstbestand naar CODESYS en terug, en **Voorbeeld invoegen** zet een voorbeeldprogramma in `PLC_PRG`; zie *Het ST-bestand* hieronder.
 
 ### Scènegalerij
 
@@ -674,6 +788,7 @@ De eigen scènemap is `%APPDATA%\Godot\app_userdata\FactorySim\scènes\`. Opslaa
 - **Zoeken** op naam en beschrijving, zonder verschil tussen hoofd- en kleine letters.
 - **Openen**: dubbelklik op een kaart, of klik en *Openen*. Dat werkt als *Openen…* tot nu toe: de huidige scène wordt vervangen (niet opgeslagen wijzigingen zitten in de automatische kopie, zie hieronder).
 - **Bladeren…** opent de gewone bestandsdialoog voor een scène elders (hetzelfde als *Importeren…*).
+- Een kaart zegt *Met programma* als er een programmabestand (`.fsplc.json`) naast de scène staat.
 - Een bestand dat geen scène is, staat er met de melding *Kan niet worden geopend*; een scène met een onderdeel dat de library niet kent, meldt dat op de kaart en tekent het niet.
 - De app leest een bestand pas als zijn kaart in beeld komt (bij zoeken alle), en onthoudt wat hij gelezen heeft zolang het bestand niet verandert.
 
@@ -683,11 +798,12 @@ Starten met een bepaalde scène: `& $godot --path src/FactorySim.App -- --scene=
 
 In de ontwerpmodus schrijft de app elke **2 minuten** (echte tijd, ook bij een andere tijdschaal) een kopie van de scène, maar alleen als het veranderd is sinds het laatste *Opslaan*, *Openen* of de laatste kopie. Ook bij het verlaten van de ontwerpmodus komt er een kopie als er iets veranderd is. In de statusbalk staat dan "Automatisch opgeslagen om 14:32".
 
-- **Map**: `%APPDATA%\Godot\app_userdata\FactorySim\autosave\`.
+- **Map**: `%APPDATA%\Ladderlane\autosave\`.
 - **Naam**: `<naam>.<hash>.<yyyyMMdd-HHmmss>.fsscene.json`. `<naam>` is de bestandsnaam van de scène (of de naam waaronder *Opslaan* het zou schrijven), `<hash>` acht tekens uit het volledige pad, zodat een voorbeeldscène en een eigen scène met dezelfde naam elk hun eigen kopieën hebben.
+- **Programma**: heeft de scène een programma, dan komt bij elke kopie van de scène ook een kopie van het programma, `<naam>.<hash>.<yyyyMMdd-HHmmss>.fsplc.json` (dezelfde naam en tijd als de kopie van de scène). Een wijziging in het programma telt als wijziging, ook in de simulatiemodus als alleen het programmeervenster in gebruik is; de kopie van de scène is dan gelijk aan het bestand. Een kopie van het programma gaat weg met zijn scènekopie.
 - **Hoeveel**: de laatste 3 kopieën per scène blijven; oudere worden verwijderd. Een kopie wordt eerst als `.tmp` geschreven en dan hernoemd, zodat een crash geen half bestand achterlaat.
-- **Opslaan** (en *Exporteren…*) verwijdert de kopieën van de scène, onder de oude én de nieuwe naam.
-- **Herstellen**: bij het starten en bij *Openen…*/*Importeren…* kijkt de app of er een kopie is die nieuwer is dan het bestand. Zo ja: "Er is een automatisch opgeslagen versie van <tijd>. Herstellen?". *Herstellen* laadt de kopie als de huidige scène, nog niet opgeslagen; de kopie blijft tot het volgende *Opslaan*. *Niet nu* laat de kopie staan. Bij een voorbeeldscène komt de herstelde scène bij *Opslaan* in de eigen scènemap.
+- **Opslaan** (en *Exporteren…*) verwijdert de kopieën van de scène en van het programma, onder de oude én de nieuwe naam.
+- **Herstellen**: bij het starten en bij *Openen…*/*Importeren…* kijkt de app of er een kopie is die nieuwer is dan het bestand. Zo ja: "Er is een automatisch opgeslagen versie van <tijd>. Herstellen?". *Herstellen* laadt de kopie als de huidige scène, nog niet opgeslagen, samen met de kopie van het programma die erbij hoort; is er geen, of is die niet te lezen, dan blijft het programma zoals het bij het openen werd geladen. De kopie blijft tot het volgende *Opslaan*. *Niet nu* laat de kopie staan. Bij een voorbeeldscène komt de herstelde scène bij *Opslaan* in de eigen scènemap.
 - Bij het sluiten van de app wordt geen extra kopie geschreven; wat na de laatste kopie veranderd is, gaat dan verloren als je niet opslaat.
 - Zelftests schrijven nooit in deze map en vragen nooit; de zelftest `editor` test het met een eigen tijdelijke map.
 
@@ -696,10 +812,10 @@ In de ontwerpmodus schrijft de app elke **2 minuten** (echte tijd, ook bij een a
 Een stuk opstelling dat je vaker gebruikt, bewaar je als **bouwblok** en plaats je daarna zo vaak als je wilt, bijvoorbeeld een pusherstation of een sorteerpunt.
 
 - **Bewaren**: selecteer twee of meer onderdelen (Shift-klik, een kader met Shift, of `Ctrl+A`) en klik in het eigenschappenpaneel op **Bewaar als bouwblok…**. Geef een naam en eventueel een beschrijving.
-- **Plaatsen**: kies in de library de categorie **Bouwblokken** en klik op een blok. Het doorzichtige model van de hele groep volgt de muis, `R` draait het een kwartslag, een klik op de vloer plaatst het en `Esc` stopt. Het midden van de groep komt op het raster. Elk plaatsen is één stap voor ongedaan maken. De nieuwe onderdelen zijn daarna samen geselecteerd.
+- **Plaatsen**: kies in de library de categorie **Bouwblokken** en klik op een blok. Het doorzichtige model van de hele groep volgt de muis, `R` draait het een kwartslag, een klik op de vloer plaatst het en `Esc` stopt. Het midden van de groep komt op het raster, of in *Vrij* precies bij de muis. Elk plaatsen is één stap voor ongedaan maken. De nieuwe onderdelen zijn daarna samen geselecteerd.
 - **Namen en tags**: elk onderdeel krijgt bij het plaatsen een nieuwe naam als die al bestaat (`Pusher` → `Pusher 2`), net als bij plakken, dus de tags blijven uniek. Adressen worden opnieuw verdeeld. Een reflectiesensor vindt zijn reflector op plek en richting, niet op naam, dus dat blijft werken.
 - **Voorbeelden** (met ★ in de library): *Pusherstation* (de band van 6 m met rails, pusher, twee photo-eyes en zijbaan uit de MVP-scène; zet er een emitter en twee removers bij), *Sorteerpunt* (wielsorteerder met aanvoer, rechtdoor en zijbaan) en *Invoer* (emitter op een band van 4 m met een photo-eye voor het eind). Ze staan in `src/FactorySim.App/library/blocks/` en zijn niet te wijzigen in de app.
-- **Eigen blokken** staan in `%APPDATA%\Godot\app_userdata\FactorySim\blocks\`. Kies er een in de library en gebruik **Hernoem** of **Verwijder** onder de lijst (verwijderen vraagt eerst). Hernoemen verandert de naam in het bestand, niet de bestandsnaam. Een blok met een naam die al als bestand bestaat krijgt `_2`, `_3`, … achter de bestandsnaam.
+- **Eigen blokken** staan in `%APPDATA%\Ladderlane\blocks\`. Kies er een in de library en gebruik **Hernoem** of **Verwijder** onder de lijst (verwijderen vraagt eerst). Hernoemen verandert de naam in het bestand, niet de bestandsnaam. Een blok met een naam die al als bestand bestaat krijgt `_2`, `_3`, … achter de bestandsnaam.
 - **Onbekend asset**: een onderdeel waarvan het asset niet in de library staat wordt bij het plaatsen overgeslagen en in de statusbalk genoemd.
 - Het doorzichtige model toont elk onderdeel in zijn standaardmaat; een rail met een andere lengte wordt pas na het plaatsen op zijn echte lengte getekend.
 
@@ -741,19 +857,76 @@ De items hebben dezelfde velden als in een scène (`asset`, `name`, `position`, 
 |------|-----------|
 | `asset` | Id uit de library |
 | `name` | Naam van het onderdeel; de tags heten ernaar |
-| `position` | x, y (hoogte van de origin boven de vloer), z in meters |
+| `position` | x, y (hoogte van de origin boven de vloer), z in meters; een plek naast het raster (op de millimeter) kan |
 | `yaw` | Draaiing om de verticale as in graden |
-| `params` | Afwijkingen van de standaardwaarden van het asset: `speed`, `range`, `length`, `alwaysOn` (band loopt zonder tag), `interval` en `seed` (emitter), `post` (paal ja/nee, bij sensoren, knoppen en lampen), `bracketSide` (rail), `latching` en `normallyClosed` (knoppen), `size` (bordje: 0 klein, 1 middel, 2 groot) |
+| `params` | Afwijkingen van de standaardwaarden van het asset: `speed`, `range`, `length`, `alwaysOn` (band loopt zonder tag), `twoWay` (tweede tag om achteruit te lopen), `bistable` (pusher met twee spoelen), `speedFromPlc` (analoge tag voor de snelheid van een band of bocht), `rampTime` (aanlooptijd in seconden), `targetNumber` (magazijnkraan: het doelvak als getal), `positionNumber` (robotarm: de positie als getal), `pointTarget` (robotarm: een doel als punt, met `rz` en `go line`) en `lineSpeed` (robotarm: de baansnelheid in mm/s), `interval` en `seed` (emitter), `post` (paal ja/nee, bij sensoren, knoppen en lampen), `bracketSide` (rail), `latching` en `normallyClosed` (knoppen), `size` (bordje: 0 klein, 1 middel, 2 groot) |
 | `description` | Optioneel, op de scène zelf (naast `name`): de beschrijving, hoogstens 400 tekens, regels met `\n`. Ontbreekt als er geen is |
 | `text` | Alleen bij een bordje: de tekst, hoogstens 80 tekens en 3 regels (`
 `). Ontbreekt als er geen is; dan toont het bordje de naam |
 | `poses` | Alleen bij een robotarm: de geleerde posities, elk met `number` (1–15), `name` en `angles` (zes ashoeken in graden). Ontbreekt als er geen zijn |
+| `panel` | Optioneel: het bedieningspaneel, `{ "fixed": false, "rows": [[ { "id", "kind", "name", "label", "color", "start", "decimals" } ]] }`. `fixed` staat er alleen als het vinkje van de vaste drie uit staat (ontbreekt = aan); velden met hun standaardwaarde ontbreken; `kind` is `button`, `switch`, `estop`, `lamp`, `knob` of `display`. Een onbekende `kind` of een dubbele naam geeft een foutmelding bij het openen. Het veld ontbreekt als het paneel standaard is (vinkje aan, geen rijen) |
 | `simTags` | Optioneel: de extra simulatie-tags die aan staan, `"Sim paused"` en/of `"Sim reset"` (zie *Tags en adressen*). Ontbreekt als ze uit staan; een andere naam geeft een foutmelding bij het openen |
-| `tags` | De tag-mapping zoals opgeslagen |
+| `tags` | De tag-mapping zoals opgeslagen; per tag ook `ownAddress` en `ownVariable`, alleen geschreven als ze waar zijn (een adres of naam die je zelf koos). Een bestand zonder die velden werkt als altijd |
+
+### Het programmabestand (`.fsplc.json`)
+
+```json
+{
+  "format": "factorysim-plc",
+  "version": 1,
+  "pous": [
+    { "name": "PLC_PRG", "kind": "program", "language": "st",
+      "declaration": "VAR\n    nCount : INT;\nEND_VAR", "body": "nCount := nCount + 1;\n" }
+  ],
+  "io": [
+    { "gvl": "IO", "name": "iStart", "type": "BOOL", "isInput": true,
+      "tag": { "name": "Start", "direction": "sensor", "area": "coil", "offset": 0, "variable": "IO.iStart" },
+      "part": "Simulator", "signal": "" }
+  ]
+}
+```
+
+| Veld | Betekenis |
+|------|-----------|
+| `format`, `version` | `factorysim-plc` en 1. Een bestand met een ander formaat of een hogere versie wordt geweigerd, met een melding |
+| `pous` | De POU's: `name`, `kind` (`program`), `language` (`st`), `declaration` (de `VAR`-blokken, zonder `PROGRAM`-regel) en `body`. `PLC_PRG` is er altijd; een naam komt hoogstens één keer voor (zonder verschil tussen hoofd- en kleine letters) |
+| `io` | Optioneel: de I/O-variabelen van de laatste *Laden*: lijst (`gvl`), `name`, `type`, `isInput`, de hele tag uit de tag map, `itemId`, `part`, `signal` en `assetName`. Het programmeervenster vergelijkt ze met de I/O van de scène nu, om te laten zien wat er veranderd is. Ontbreekt zolang er nog nooit is geladen |
+
+### Het ST-bestand (`.st`)
+
+*Exporteren als ST…* schrijft `PLC_PRG` in de vorm van `codesys/acceptatie/PLC_PRG.st`: een kop in commentaar die zegt dat het uit Ladderlane komt (met de naam van de scène), de regel `(* ---------- Declaratie ---------- *)`, `PROGRAM PLC_PRG` met de declaratie (de `VAR`-blokken), de regel `(* ---------- Programma ---------- *)` en daaronder de body. Er staat geen `END_PROGRAM` in, regeleinden zijn die van Windows, en de teksten staan er zoals ze in de editors staan (niet opnieuw opgemaakt, commentaar blijft). In CODESYS plak je het declaratiedeel in het bovenste venster van `PLC_PRG` en het programmadeel in het onderste; de variabelen van de scène komen uit de GVL-export (`IO`) van de I/O-lijst. Een bestandsnaam zonder extensie krijgt `.st`.
+
+*Importeren uit ST…* leest zo'n bestand in `PLC_PRG`, na een vraag als er al code staat; ongedaan maken (Ctrl+Z) in de editor haalt het terug. Het kan ook een bestand van elders lezen:
+
+- Staat er een regel `(* ---------- Programma ---------- *)` in, dan wordt daar gesplitst en komt elke declaratie en body precies zo terug als hij was geschreven. Zonder die regel wordt gesplitst na het laatste `END_VAR` van de eerste blokken.
+- De tekst vóór `PROGRAM` (de kop van het bestand) en een `END_PROGRAM` aan het eind worden niet overgenomen. De naam van het programma maakt niet uit: de tekst gaat in `PLC_PRG`.
+- Begint het bestand met `VAR`, dan hoort alles vanaf daar bij het programma. Een bestand met alleen opdrachten krijgt de lege declaratie van een nieuw programma.
+- De structuur wordt met de lexer gevonden, niet met tekstzoeken: `END_VAR` of `VAR_GLOBAL` in commentaar of in een naam doet niets.
+- Geweigerd, met de reden in de taal van de app, en er verandert niets: een bestand zonder programma, een bestand met meer dan één eenheid of met een functie of functieblok, en een lijst met globale variabelen (`VAR_GLOBAL`, zoals de GVL-export).
+
+*Voorbeeld invoegen* toont de voorbeeldprogramma's van de app (de map `plc/voorbeelden`, `*.st`) waarvan alle `IO.`-namen in de scène bestaan (zonder verschil tussen hoofd- en kleine letters); past er geen, dan staat er een uitgeschakeld item *Geen voorbeeld past bij deze scène*. Het gekozen voorbeeld gaat in `PLC_PRG` zoals *Importeren uit ST…* dat doet, met dezelfde vraag als er al code staat. Voor de MVP-scène is er `sorteren.st`.
 
 ### Tags en adressen
 
-De tags worden afgeleid uit de onderdelen. Vier tags zijn er altijd: `Start button`, `Stop button`, `Sim running` (naar de PLC) en `Run lamp` (van de PLC).
+De tags worden afgeleid uit de onderdelen en uit de elementen van het bedieningspaneel. Vier tags zijn er in een bestaande scène altijd: `Start button`, `Stop button`, `Sim running` (naar de PLC) en `Run lamp` (van de PLC). Een scène kan de eerste twee en de laatste uitzetten (zie *Bedieningspaneel*); `Sim running` blijft.
+
+**De ingebouwde PLC** ziet deze tags als variabelen van de lijst `IO`: een sensor (van de scène naar de PLC) is een ingang `IO.i…`, een actuator een uitgang `IO.o…`, met de namen uit de kolom *PLC-variabele*. Een analoge tag is een `INT`. Voeg je een onderdeel toe, haal je er een weg of geef je er een andere naam, dan verandert de lijst `IO`; het programmeervenster laat zien wat nieuw, weg of hernoemd is (zie `PLC.md`). Wie in de ingebouwde PLC programmeert, kiest dus beter vaste namen voor de tags die hij gebruikt.
+
+### Zelf een adres kiezen
+
+In de ontwerpmodus kies je per tag het adres en de naam van de PLC-variabele: bij *Aansluitingen* rechts (per tag een veld met een knop ↺) en in de kolommen *Adres* en *PLC-variabele* van de I/O-lijst (daar ook voor de tags van de simulator en het bedieningspaneel). Typ een nummer (`11`) of een IEC-adres (`%IX1.3`, `%QX0.5`, `%IW3`, `%QW2`; hoofdletters maken niet uit) en druk op Enter. Het gebied (coil, discrete input, holding register of input register) kies je niet: dat volgt uit de richting en de soort van de tag. Een zelf gekozen adres of naam staat in een andere kleur.
+
+- **Vrij adres**: de tag gaat erheen. Het blijft staan bij opslaan en openen, bij hernoemen en bij het toevoegen of weghalen van onderdelen.
+- **Bezet door een automatisch adres**: de twee tags wisselen. De andere tag krijgt het oude adres en blijft automatisch; de statusregel zegt het.
+- **Bezet door het eigen adres van een andere tag**: geweigerd, met de naam van die tag. Zet die eerst op een ander adres of op automatisch.
+- **Bereik**: wat in één Modbus-aanvraag past: coil 0–1967, discrete input 0–1999, holding register 0–122 en input register 0–124. Boven 63 waarschuwt de app: de ingebouwde test-PLC en de fake-PLC hebben 64 adressen per gebied. De test-PLC past dan niet meer (de knop is uit), en een PLC met minder adressen antwoordt met *illegal data address*.
+- **Verkeerde soort**: een sensor hoort op een ingang van de PLC (`%IX…`, `%IW…`), een actuator op een uitgang (`%QX…`, `%QW…`); een bit-tag op een bit en een getal-tag op een woord. Wat geen adres is (`%IX1.9`, `abc`, `-1`) wordt geweigerd.
+- **Automatisch**: maak het veld of de cel leeg, of druk op ↺. De tag krijgt het laagste vrije adres in zijn gebied.
+- **Adressen opnieuw nummeren…** (menu *Scène*, na een bevestiging): alle tags krijgen een nieuw adres, vanaf 0 in de volgorde van de scène, en alle eigen adressen vervallen. De namen van de variabelen blijven. Een bestaand PLC-programma of CODESYS-project klopt daarna niet meer.
+- **Naam van de PLC-variabele**: typ de naam met of zonder `IO.` (de GVL heet `IO`). Het moet een geldige IEC-naam zijn (een letter of `_`, dan letters, cijfers en `_`; geen `__`; niet eindigend op `_`; hoogstens 60 tekens), geen gereserveerd woord van Structured Text (`IF`, `BOOL`, `TRUE`, …) en verschillend van elke andere variabele, zonder op hoofdletters te letten. Leeg is automatisch: de naam wordt uit de tagnaam gemaakt (`IO.iAtPusher`). Een naam die twee tags zouden krijgen, krijgt een cijfer erachter (`IO.iAtPusher2`), zodat de GVL en de tag-mapping dezelfde namen hebben.
+- **Hernoemen houdt de adressen**: een onderdeel hernoemen verandert de tagnamen, niet hun adressen. Een automatische variabelenaam volgt de nieuwe naam, een zelf gekozen naam blijft.
+- **Een kapot bestand opent altijd**: een eigen adres dat niet kan blijven (twee op dezelfde plek, buiten het bereik, of de soort van de tag past niet meer bij het gebied) wordt automatisch, met een melding in de statusregel; een eigen naam die dubbel of ongeldig is ook.
+- **Ongedaan maken**: elke wijziging, ook een wissel, is één stap.
 
 **Simulatie-tags** (sinds taak 14). Twee extra tags naar de PLC zet je per scène aan met *Scène* → **Simulatie-tags…**; standaard staan ze uit, en een scène zonder het veld `simTags` krijgt precies dezelfde tags en adressen als vroeger.
 
@@ -785,7 +958,7 @@ De mapping exporteer je in de simulatiemodus met *Exporteer mapping (CSV)*.
 Zonder PLC beweegt er niets. Wie geen CODESYS en geen Python heeft, klikt rechtsboven op **PLC: niet verbonden** en dan op **Ingebouwde test-PLC**. De app start dan een eigen Modbus TCP-server op `127.0.0.1`, op een vrije poort, en verbindt er meteen mee. De knop zegt "PLC: test-PLC" en de statusregel "Verbonden met de ingebouwde test-PLC (sorteren, MVP-scène)". Daarna **▶ Run** en **Start**: de lijn sorteert op hoogte.
 
 - Het programma is de sorteerlogica van `tools/fake_plc/fake_plc.py` (modus `sorter`): start/stop met vasthouden, een hoge doos voor de pusher wordt eruit geduwd, een waakhond van 3 s op de pusher (alleen terwijl de simulatie draait). Na een fout: **Start** wist de fout.
-- Het past alleen bij de **MVP-scène** (*MVP — sorteren op hoogte*): het leest coils 0–6 en schrijft discrete inputs 0–3 op de vaste plekken van die scène. Sinds plan 34 is de knop **Ingebouwde test-PLC** uit in een scène die daar niet bij past; de tooltip zegt wat er mist of verkeerd staat. De app kijkt naar de tagnamen *Start button*, *Stop button*, *At pusher*, *High box*, *Pusher back*, *Pusher front* en *Sim running* op coils 0–6 en *Conveyor*, *Pusher*, *Emitter* en *Run lamp* op discrete inputs 0–3 (hoofdletters maken niet uit, extra tags mogen). Een eigen scène met die namen op die plekken mag dus ook (`TestPlcFit` in Core).
+- Het past alleen bij de **MVP-scène** (*MVP — sorteren op hoogte*): het leest coils 0–6 en schrijft discrete inputs 0–3 op de vaste plekken van die scène. Sinds plan 34 is de knop **Ingebouwde test-PLC** uit in een scène die daar niet bij past; de tooltip zegt wat er mist of verkeerd staat. De app kijkt naar de tagnamen *Start button*, *Stop button*, *At pusher*, *High box*, *Pusher back*, *Pusher front* en *Sim running* op coils 0–6 en *Conveyor*, *Pusher*, *Emitter* en *Run lamp* op discrete inputs 0–3 (hoofdletters maken niet uit, extra tags mogen). Een eigen scène met die namen op die plekken mag dus ook (`TestPlcFit` in Core). Heeft de band *Conveyor* de instelling *Snelheid via PLC* (er is dan een tag *Conveyor speed*), dan past de test-PLC ook niet: hij schrijft geen snelheid.
 - **Verbreken**, een andere verbinding, een andere scène openen of de app sluiten stopt de test-PLC.
 - De Python-versie blijft voor de regressie en voor wie hem wil aanpassen; beide geven op dezelfde vragen dezelfde bytes terug (`TestPlcParityTests`).
 - In code: `FactorySim.Core.Plc.TestPlc` (`TestPlcServer`, `SorterProgram`, `ModbusPdu`, `PlcMemory`); ook een modus `Echo`, die de UI niet aanbiedt.
@@ -794,15 +967,15 @@ Zonder PLC beweegt er niets. Wie geen CODESYS en geen Python heeft, klikt rechts
 
 Een script op deze pc kan de app besturen: een scène openen, de simulatie starten, tags lezen en forceren, de tellers controleren (plan 21). Zo zie je na elke wijziging aan je PLC-programma in één commando of alles nog werkt. Zie [SECURITY.md](SECURITY.md#test-api) voor de grenzen.
 
-**Aanzetten**: in het PLC-venster het vak *Test-API*: *Aan*, de poort (standaard 5080), het token met *Kopieer*, en de status ("Luistert op 127.0.0.1:5080"). Of bij het starten: `--api-port=5080` (`0` kiest een vrije poort). Is de poort bezet, dan staat dat in het vak en in de log; de app start gewoon. Het token is bij elke start nieuw en staat ook in `%APPDATA%\Godot\app_userdata\FactorySim\api_token.txt`.
+**Aanzetten**: in het PLC-venster het vak *Test-API*: *Aan*, de poort (standaard 5080), het token met *Kopieer*, en de status ("Luistert op 127.0.0.1:5080"). Of bij het starten: `--api-port=5080` (`0` kiest een vrije poort). Is de poort bezet, dan staat dat in het vak en in de log; de app start gewoon. Het token is bij elke start nieuw en staat ook in `%APPDATA%\Ladderlane\api_token.txt`.
 
 Elke aanvraag stuurt het token mee in de header `X-FactorySim-Token`. Antwoorden zijn JSON; een fout is `{"error": "…"}` met een passende statuscode (`400`, `401`, `403`, `404`, `405`, `413`, `422`, `504`).
 
 | Methode en pad | Doet |
 |----------------|------|
-| `GET /api/state` | `state` (`stopped`, `running`, `paused`), `scene` (naam), `simTime`, `timeScale`, `version` (versie van FactorySim, plan 28) |
+| `GET /api/state` | `state` (`stopped`, `running`, `paused`), `scene` (naam), `simTime`, `timeScale`, `version` (versie van Ladderlane, plan 28) |
 | `POST /api/sim/run`, `/api/sim/pause`, `/api/sim/reset` | Zoals de knoppen in de werkbalk; antwoord als `/api/state` |
-| `GET /api/tags` | Alle tags: `name`, `direction`, `kind` (`bool`/`int`), `value`, `forced`, bij `int` ook `unit` en `scale`, en `address` (`area`, `offset`, `iec`) |
+| `GET /api/tags` | Alle tags: `name`, `direction`, `kind` (`bool`/`int`), `value`, `forced`, bij `int` ook `unit` en `scale`, en `address` (`area`, `offset`, `iec`, `variable`) |
 | `GET /api/tags/{naam}` | Eén tag; `404` als hij niet bestaat. Codeer spaties: `Pusher%20back` |
 | `PUT /api/tags/{naam}/force` met `{"value": true}` | Forceren; bij een `Int`-tag een geheel getal |
 | `DELETE /api/tags/{naam}/force` | Loslaten |
@@ -829,15 +1002,17 @@ curl -X PUT -H "X-FactorySim-Token: <token>" -d "{\"value\": true}" http://127.0
 
 ## Controle
 
+`--selftest=robotsize` bouwt drie keer een eigen scène met de editor, met banden die stilstaan en één item dat de test neerlegt: de grote robot pakt een doos van de verre rand van een band en zet hem op een band achter zich, de extra grote robot doet hetzelfde van de verre band van twee naast elkaar met een doos van 4 kg, en de kleine robot pakt dezelfde doos niet (`error` aan tot `grip` uit gaat). Daarna leert hij met het paneel een punt dat de kleine robot niet haalt, past *Max. last* aan, slaat de scène op en opent hem weer. Hij draait headless.
+
 `--selftest=line` bouwt met de editor een lijn emitter → band → bocht → band → stopblad → remover. Met de stop omhoog mag niets de remover bereiken en moeten dozen in de rij staan; na het zakken moeten ze aankomen; er mag niets vallen.
 
-`--selftest=ui` loopt de schermindeling na: vrije 3D-ruimte, groepen en filter van de tag-tabel, de I/O-lijst, zoeken in de library, instellingen, ongedaan maken, kopiëren, de overlapwaarschuwing en de oranje markeringen, het onderstel en de camera. Daarna: een groep van drie onderdelen selecteren en samen verplaatsen, draaien, dupliceren, kopiëren en verwijderen (elk één stap voor ongedaan maken), Shift-klik en alles selecteren, en de vloer op een andere maat zetten, ongedaan maken en een onzinmaat weigeren. Verder: alleen de tags van één onderdeel tonen en weer alles, het onderdeel laten oplichten, een klik op een onderdeel en op lege vloer tijdens het simuleren, en de GVL-export naar een bestand. Tot slot een vloertekst en een bordje met een tekst met é en een regeleinde: ongedaan maken, opslaan en openen, dupliceren, en een schermafbeelding `_signs` waarop beide te lezen zijn. Dit gaat via dezelfde bewerkingen als de knoppen; de muis zelf (klikken, slepen, het kader) is niet getest.
+`--selftest=ui` loopt de schermindeling na: vrije 3D-ruimte, groepen en filter van de tag-tabel, de I/O-lijst, zoeken in de library, instellingen, ongedaan maken, kopiëren, de overlapwaarschuwing en de oranje markeringen, het onderstel en de camera. Daarna: een groep van drie onderdelen selecteren en samen verplaatsen, draaien, dupliceren, kopiëren en verwijderen (elk één stap voor ongedaan maken), Shift-klik en alles selecteren, en de vloer op een andere maat zetten, ongedaan maken en een onzinmaat weigeren. Verder: alleen de tags van één onderdeel tonen en weer alles, het onderdeel laten oplichten, een klik op een onderdeel en op lege vloer tijdens het simuleren, en de GVL-export naar een bestand. Tot slot een vloertekst en een bordje met een tekst met é en een regeleinde: ongedaan maken, opslaan en openen, dupliceren, en een schermafbeelding `_signs` waarop beide te lezen zijn. Dit gaat via dezelfde bewerkingen als de knoppen; de muis zelf (klikken, slepen, het kader) is niet getest. Daarna kiest hij in de MVP-scène adressen en namen van tags met de bewerkingen van de editor: de conveyor op discrete input 5 staat in de I/O-lijst, bij de eigenschappen en in de GVL, in de kleur van een eigen adres, en de knop *Ingebouwde test-PLC* is uit; wisselen met de emitter; coil 5000, `%QX0.0` voor een sensor en het eigen adres van een andere tag worden geweigerd; ongedaan maken zet alles terug; opslaan en openen houdt het eigen adres; hernoemen van de pusher houdt de adressen; ↺ en opnieuw nummeren; een eigen variabelenaam, en `IF`, een naam met andere hoofdletters en `a__b` worden geweigerd; tijdens het simuleren is de cel niet te bewerken.
 
 `--selftest=machining` bouwt de opstelling uit de tabel bij *Bewerkingscentrum*; een PLC-volgorde op tags laat vier onderdelen bewerken, om en om een basis en een deksel, en houdt één keer de uitvoerband stil.
 
-`--selftest=crane` bouwt de opstelling uit de tabel bij *Magazijnkraan* ; een PLC-volgorde op tags zet drie pallets in vak 1, 5 en 12 en haalt vak 5 eruit naar *uit*, waar de remover hem telt. Daarna een `go` naar vak 15 en een `go` met de vorken uit (beide geweigerd), een reset, en de kraan in jog-modus naar kolom 2 en niveau 3 op de sensoren.
+`--selftest=crane` bouwt de opstelling uit de tabel bij *Magazijnkraan* ; een PLC-volgorde op tags zet drie pallets in vak 1, 5 en 12 en haalt vak 5 eruit naar *uit*, waar de remover hem telt. Daarna een `go` naar vak 15 en een `go` met de vorken uit (beide geweigerd), een reset, en de kraan in jog-modus naar kolom 2 en niveau 3 op de sensoren. Daarna dezelfde volgorde nog een keer met *Doelvak als getal*: het vaknummer gaat samen met `go` in één uitwisseling naar de store, en een `go` naar vak 14 geeft `error`.
 
-`--selftest=robot` bouwt de opstelling uit de tabel bij *Robotarm*. Eerst rijdt één item naar de stop, zodat de test weet waar het ligt; dan leert hij met de editorbewerkingen (*Op punt*, *Nieuw*) vier posities, controleert dat een punt buiten bereik wordt geweigerd en home niet te wijzigen is, slaat de scène op en opent het weer (de posities moeten er nog zijn). Een PLC-volgorde op tags brengt vier items van band 1 naar band 2; alle vier moeten bij de remover aankomen en er mag niets vallen. Daarna een `go` naar de niet-geleerde positie 9 (`error` aan, de arm blijft in home) en een reset. Hij draait headless en met een venster.
+`--selftest=robot` bouwt de opstelling uit de tabel bij *Robotarm*. Eerst rijdt één item naar de stop, zodat de test weet waar het ligt; dan leert hij met de editorbewerkingen (*Op punt*, *Nieuw*) vier posities, controleert dat een punt buiten bereik wordt geweigerd en home niet te wijzigen is, slaat de scène op en opent het weer (de posities moeten er nog zijn). Een PLC-volgorde op tags brengt vier items van band 1 naar band 2; alle vier moeten bij de remover aankomen en er mag niets vallen. Daarna een `go` naar de niet-geleerde positie 9 (`error` aan, de arm blijft in home) en een reset. Dan dezelfde robot met *Positie als getal* (positie 1 en 3 bereikt, 9 en 16 geven `error`, 0 is home) en met *Doel als punt*: twee items van band 1 naar band 2 met alleen x, y, z en `go point`, een derde langs een rechte lijn met `rz` 90 (de grijperpunt blijft de hele rit binnen 1 mm van zijn hoogte, het item staat 90° gedraaid), een lijn door de voet en een punt buiten bereik (beide `error`, de arm blijft staan). Hij draait headless en met een venster.
 
 `--selftest=transport` bouwt één scène met vier rijen naast elkaar, elk met een eigen emitter en remover: een band met aftakband, weegband en band met doorgang; een band omhoog over de hellende band naar 1,8 m (alleen hoge dozen); dezelfde band omgedraaid en met *Omlaag* van 1,8 m naar 0,8 m; en pallets omhoog over de hellende band. In elke rij moeten minstens 4 dozen (3 pallets) aankomen; er mag niets vallen of kantelen, en de weegband moet een gewicht geven. Daarna een tweede scène met vijf rijen: een band met glijgoot en remover eronder; een rollenbaan met lage glijgoot; dozen 0,25 m naast het midden op een band met uitlijner (moeten er binnen 3 cm van het midden uit komen); een hoekaanslag aan het eind van een band (houdt alles tegen, remover blijft op nul); pallets die over drie vrije rollen naar een remover rollen; positioneerbalken (dozen 0,25 m naast het midden worden bij een stilstaande band gesloten, moeten dan op het midden liggen en daarna doorrijden); een rollenbocht met pallets; en een rollenstop die de pallets 28 s tegenhoudt en ze daarna doorlaat.
 
@@ -863,6 +1038,10 @@ curl -X PUT -H "X-FactorySim-Token: <token>" -d "{\"value\": true}" http://127.0
 
 `--selftest=bidir` bouwt een band van 4 m met *Twee richtingen*, een photo-eye bij elk eind en een emitter, en een bistabiele pusher naast een tweede band; zie `TESTING.md`.
 
+`--selftest=speed` bouwt een band van 4 m met *Twee richtingen* en *Snelheid via PLC*, een rij van band, bocht en band op 50 % en een band met *Aanlooptijd*; een PLC-volgorde op tags rijdt de doos met 150 (afgeknipt tot 100 %), op 50 % achteruit, op 0 %, met de startbit uit en met een geforceerd getal, en start en stopt de band met aanlooptijd. De doos moet 0,60, 0,30 en 0,15 m/s rijden (de encoder telt hetzelfde), en op 0 % of met de startbit uit stilstaan zonder melding; zie `TESTING.md`.
+
+`--selftest=freeplace` zet met de editor en de werkbalkknoppen een lijn precies waar je hem neerzet (*Vrij*): een band van 4 m op (−3,37; 0,42), een band uit de library die er op de millimeter tegenaan klikt, een losse sensor die naar (2,123; −1,234) wordt gesleept, de hele lijn als groep gesleept, gekopieerd en geplakt, en een bouwblok geplaatst; draaien per graad, opslaan en weer openen, en de instellingen. Terug in *Raster* is niets verschoven, een nieuwe sensor gaat naar het raster en een veld verandert alleen zijn eigen as; met een raster van 0,5 m gaat een nieuwe sensor naar dat raster en houdt een gesleept onderdeel zijn greeppunt. Daarna rijden 5 dozen over de twee vrij geplaatste banden: alle komen aan, er valt niets. Zie `TESTING.md`.
+
 `--selftest=stats` bouwt een band van 4 m met een emitter (elke 3 s) en een remover, en meet na een opwarmfase 120 s lang de doorvoer en de doorlooptijd; daarna staat de band 60 s om de 5 s aan en uit. Zie `TESTING.md`.
 
 `--selftest=timescale` laat het sorteerprogramma van `sort:20` lopen op ×4 (20 dozen) en op ×0,25 (4 dozen) en meet de echte tijd met een stopwatch: die moet ongeveer een kwart en vier keer de simulatietijd zijn, met dezelfde uitslag als `sort:20`. Daarna pauze en tien keer *Stap* (precies 10 ticks) en een reset (schaal ×1, tijd 0).
@@ -882,6 +1061,10 @@ De muisbediening van de editor (klikken, slepen, de bestandsdialogen) is niet ge
 | `FactorySim.Core/Scenes/SceneTags.cs` | Tags afleiden, adressen toewijzen, problemen melden |
 | `FactorySim.Core/Scenes/ScenePicking.cs` | Welk onderdeel ligt onder een punt op de vloer |
 | `FactorySim.Core/Scenes/SceneBlocks.cs` | Bouwblokken: een selectie bewaren, het formaat `.fsblock.json`, plaatsen |
+| `FactorySim.Core/Plc/PlcProjectFile.cs` | Het programmabestand naast de scène: formaat `.fsplc.json`, de naam, samen opslaan, een kopie opslaan |
+| `FactorySim.Core/Plc/StFile.cs` | `PLC_PRG` als ST-bestand: exporteren en importeren |
+| `FactorySim.Core/Plc/PlcExamples.cs` | Welke voorbeeldprogramma's bij een scène passen (de `IO.`-namen) |
+| `FactorySim.App/Main.PlcFile.cs` | Het programma laden bij het openen van een scène |
 | `FactorySim.App/SceneEditor.Blocks.cs` | Bouwblokken in de editor: library, plaatsen met de muis, bewaren, hernoemen, verwijderen |
 | `FactorySim.App/SceneView.cs` | Bouwt de nodes van een scène en koppelt hun tags |
 | `FactorySim.App/SceneEditor.cs` | Ontwerpmodus en bestandsacties |

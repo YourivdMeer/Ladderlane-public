@@ -36,6 +36,12 @@ public sealed record AppSettings
     /// <inheritdoc cref="MinWindowWidth"/>
     public const int MinWindowHeight = 240;
 
+    /// <summary>Smallest operator panel window that is restored, in pixels.</summary>
+    public const int MinPanelWindowSize = 100;
+
+    /// <summary>Smallest programming window that is restored, in pixels.</summary>
+    public const int MinPlcWindowSize = 200;
+
     private const string KeyScene = "scene";
     private const string LegacyKeyScene = "level";
     private const string KeyHost = "plc.host";
@@ -56,8 +62,23 @@ public sealed record AppSettings
     private const string KeyWindowWidth = "window.width";
     private const string KeyWindowHeight = "window.height";
     private const string KeyWindowMaximized = "window.maximized";
+    private const string KeyPanelDetached = "panel.window.detached";
+    private const string KeyPanelX = "panel.window.x";
+    private const string KeyPanelY = "panel.window.y";
+    private const string KeyPanelWidth = "panel.window.width";
+    private const string KeyPanelHeight = "panel.window.height";
+    private const string KeyPlcOpen = "plc.window.open";
+    private const string KeyPlcEmbedded = "plc.window.embedded";
+    private const string KeyPlcScreen = "plc.window.screen";
+    private const string KeyPlcX = "plc.window.x";
+    private const string KeyPlcY = "plc.window.y";
+    private const string KeyPlcWidth = "plc.window.width";
+    private const string KeyPlcHeight = "plc.window.height";
     private const string KeyRecent = "recent.";
     private const string KeyWelcome = "welcome.show";
+    private const string KeyLanguage = "ui.language";
+    private const string KeyPlacement = "editor.placement";
+    private const string KeyGrid = "editor.grid";
 
     /// <summary>The scene that was last opened or saved (res://, user:// or a file system path); null for none.</summary>
     public string? ScenePath { get; init; }
@@ -80,8 +101,23 @@ public sealed record AppSettings
 
     public WindowState? Window { get; init; }
 
+    /// <summary>Plan 42: the operator panel window; null until the panel has been detached once.</summary>
+    public PanelWindowState? PanelWindow { get; init; }
+
+    /// <summary>Plan 61: the programming window of the built-in PLC; null until it has been opened once.</summary>
+    public PlcWindowState? PlcWindow { get; init; }
+
     /// <summary>Plan 30: show the welcome window at the next start (set after a first start, cleared by "Niet meer tonen").</summary>
     public bool ShowWelcome { get; init; }
+
+    /// <summary>Plan 36: the language of the UI (<c>nl</c>, <c>en</c>, …); null until the user picks one, then the language of Windows applies.</summary>
+    public string? Language { get; init; }
+
+    /// <summary>Plan 41: how the editor places items, on a grid or free. Only "free" is written; anything else is the grid.</summary>
+    public PlacementMode Placement { get; init; } = PlacementMode.Grid;
+
+    /// <summary>Plan 41: the size of the grid in metres, one of <see cref="Scenes.Placement.GridSizes"/>; 0.25 is not written.</summary>
+    public double GridSize { get; init; } = Scene.GridStep;
 
     /// <summary>Recently opened or saved scenes, newest first, without doubles, at most <see cref="MaxRecent"/>.</summary>
     public IReadOnlyList<string> Recent { get; init; } = Array.Empty<string>();
@@ -139,6 +175,30 @@ public sealed record AppSettings
             pairs[KeyWindowMaximized] = window.Maximized ? "true" : "false";
         }
 
+        if (PanelWindow is { } panel)
+        {
+            pairs[KeyPanelDetached] = panel.Detached ? "true" : "false";
+            pairs[KeyPanelX] = Text(panel.X);
+            pairs[KeyPanelY] = Text(panel.Y);
+            pairs[KeyPanelWidth] = Text(panel.Width);
+            pairs[KeyPanelHeight] = Text(panel.Height);
+        }
+
+        if (PlcWindow is { } plc)
+        {
+            pairs[KeyPlcOpen] = plc.Open ? "true" : "false";
+            if (plc.Embedded)
+            {
+                pairs[KeyPlcEmbedded] = "true";
+            }
+
+            pairs[KeyPlcScreen] = Text(plc.ScreenIndex);
+            pairs[KeyPlcX] = Text(plc.X);
+            pairs[KeyPlcY] = Text(plc.Y);
+            pairs[KeyPlcWidth] = Text(plc.Width);
+            pairs[KeyPlcHeight] = Text(plc.Height);
+        }
+
         for (int i = 0; i < Recent.Count; i++)
         {
             pairs[KeyRecent + Text(i)] = Recent[i];
@@ -147,6 +207,21 @@ public sealed record AppSettings
         if (ShowWelcome)
         {
             pairs[KeyWelcome] = "true";
+        }
+
+        if (!string.IsNullOrWhiteSpace(Language))
+        {
+            pairs[KeyLanguage] = Language;
+        }
+
+        if (Placement == PlacementMode.Free)
+        {
+            pairs[KeyPlacement] = Scenes.Placement.ToText(Placement);
+        }
+
+        if (GridSize != Scene.GridStep)
+        {
+            pairs[KeyGrid] = Scenes.Placement.GridText(GridSize);
         }
 
         return pairs;
@@ -184,8 +259,13 @@ public sealed record AppSettings
             BottomCollapsed = Bool(Get(KeyCollapsed)) ?? defaults.BottomCollapsed,
             BottomTab = tab is >= 0 and < BottomTabCount ? tab.Value : defaults.BottomTab,
             Window = ReadWindow(Get),
+            PanelWindow = ReadPanelWindow(Get),
+            PlcWindow = ReadPlcWindow(Get),
             Recent = CleanRecent(recent),
             ShowWelcome = Bool(Get(KeyWelcome)) ?? defaults.ShowWelcome,
+            Language = Get(KeyLanguage)?.Trim() is { Length: > 0 } language ? language.ToLowerInvariant() : null,
+            Placement = Scenes.Placement.Parse(Get(KeyPlacement)),
+            GridSize = Scenes.Placement.ParseGrid(Get(KeyGrid)),
         };
     }
 
@@ -219,6 +299,40 @@ public sealed record AppSettings
         }
 
         return new WindowState(x.Value, y.Value, width.Value, height.Value, Bool(get(KeyWindowMaximized)) ?? false);
+    }
+
+    private static PanelWindowState? ReadPanelWindow(Func<string, string?> get)
+    {
+        int? x = Int(get(KeyPanelX));
+        int? y = Int(get(KeyPanelY));
+        int? width = Int(get(KeyPanelWidth));
+        int? height = Int(get(KeyPanelHeight));
+        bool? detached = Bool(get(KeyPanelDetached));
+        if (x is null || y is null || detached is null || width is not >= MinPanelWindowSize || height is not >= MinPanelWindowSize)
+        {
+            return null;
+        }
+
+        return new PanelWindowState(detached.Value, x.Value, y.Value, width.Value, height.Value);
+    }
+
+    private static PlcWindowState? ReadPlcWindow(Func<string, string?> get)
+    {
+        int? x = Int(get(KeyPlcX));
+        int? y = Int(get(KeyPlcY));
+        int? width = Int(get(KeyPlcWidth));
+        int? height = Int(get(KeyPlcHeight));
+        int? screen = Int(get(KeyPlcScreen));
+        bool? open = Bool(get(KeyPlcOpen));
+        string? embeddedText = get(KeyPlcEmbedded);
+        bool? embedded = embeddedText is null ? false : Bool(embeddedText);
+        if (x is null || y is null || open is null || embedded is null || screen is not >= 0
+            || width is not >= MinPlcWindowSize || height is not >= MinPlcWindowSize)
+        {
+            return null;
+        }
+
+        return new PlcWindowState(open.Value, embedded.Value, screen.Value, x.Value, y.Value, width.Value, height.Value);
     }
 
     private static IReadOnlyList<string> CleanRecent(IEnumerable<string> paths) => paths

@@ -7,7 +7,7 @@ namespace FactorySim.App;
 /// <summary>
 /// Plan 32, part of the "ui" self-test: every palette item's thumbnail and every catalog model load as resources.
 /// In an exported app these exist only as imported resources in the pck, so this catches files the
-/// export left out (run the "ui" self-test on the exported FactorySim.exe).
+/// export left out (run the "ui" self-test on the exported Ladderlane.exe).
 /// </summary>
 public partial class SelfTest
 {

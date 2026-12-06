@@ -8,10 +8,10 @@ namespace FactorySim.Core.Settings;
 /// </summary>
 public static class Welcome
 {
-    public const string Title = "Welkom bij FactorySim";
+    public const string Title = "Welkom bij " + AppInfo.Name;
 
     public const string Intro =
-        "FactorySim is een 3D-fabriek die je met een PLC-programma bestuurt. Zo zie je in een minuut een draaiende sorteerlijn:";
+        AppInfo.Name + " is een 3D-fabriek die je met een PLC-programma bestuurt. Zo zie je in een minuut een draaiende sorteerlijn:";
 
     /// <summary>The three steps, with the names of the buttons as they are in the app.</summary>
     public static readonly IReadOnlyList<string> Steps = new[]

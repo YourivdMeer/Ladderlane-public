@@ -142,6 +142,8 @@ public sealed class ExpContainer
             FirstLine = i + 1,
             LastLine = end + 1,
             Declaration = Join(i, split < 0 ? bodyEnd : split - 1),
+            DeclarationFirstLine = i + 1,
+            BodyFirstLine = split < 0 ? 0 : FirstContentLine(split + 1, bodyEnd),
             Body = body,
             BodyKind = BodyKindOf(body),
         };
@@ -157,7 +159,7 @@ public sealed class ExpContainer
             last = next;
         }
 
-        return new ExpObject { Kind = ExpObjectKind.Type, Name = name, FirstLine = i + 1, LastLine = last + 1, Declaration = Join(i, end) };
+        return new ExpObject { Kind = ExpObjectKind.Type, Name = name, FirstLine = i + 1, LastLine = last + 1, Declaration = Join(i, end), DeclarationFirstLine = i + 1 };
     }
 
     /// <summary>One or more <c>VAR_…</c> blocks, then <c>@OBJECT_END</c> and the <c>@CONNECTIONS</c> comment when they are there.</summary>
@@ -192,6 +194,7 @@ public sealed class ExpContainer
             FirstLine = i + 1,
             LastLine = end + 1,
             Declaration = Join(i, declarationEnd),
+            DeclarationFirstLine = i + 1,
         };
     }
 
@@ -268,6 +271,17 @@ public sealed class ExpContainer
         }
 
         return -1;
+    }
+
+    /// <summary>The 1-based file line of the first line that is not blank, as <see cref="Join"/> starts the text there.</summary>
+    private int FirstContentLine(int from, int to)
+    {
+        while (from <= to && _lines[from].Trim().Length == 0)
+        {
+            from++;
+        }
+
+        return from + 1;
     }
 
     /// <summary>Lines <paramref name="from"/> to <paramref name="to"/> (inclusive, 0-based) with <c>\n</c>, without blank lines at either end.</summary>

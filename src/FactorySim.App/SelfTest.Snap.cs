@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using FactorySim.App.Parts;
 using FactorySim.Core.Scenes;
 using Godot;
 
@@ -22,10 +23,25 @@ public partial class SelfTest
     private int _snRemoved;
     private string _snEmitter = string.Empty;
     private bool _snHooked;
+    private string _snCurve = string.Empty;
+    private float _snStillOffset = -1.0f;
+    private int _snStillFrames;
 
     /// <summary>Physics side: everything on until ten boxes are out, then only the belts; stop when they are all in.</summary>
     private void RunSnapPhysics()
     {
+        if (_snPhase is 4 or 6 or 8 or 10)
+        {
+            RunSnapRowPhysics();
+            return;
+        }
+
+        if (_snPhase == 12)
+        {
+            RunSnapAngledPhysics();
+            return;
+        }
+
         if (_snPhase != 1)
         {
             return;
@@ -40,6 +56,10 @@ public partial class SelfTest
             (int inScene, int fallen) = Main.CountBoxes();
             SnapCheck($"ride: {_snEmitted} emitted, {_snRemoved} at the remover, {fallen} fallen, {inScene} left, {now:0.0} s",
                 _snEmitted == SnapBoxes && _snRemoved == SnapBoxes && fallen == 0);
+            // Plan 45: the picture of the bend moved while it ran (the belt texture scrolled).
+            CurveConveyor? bend = Main.View.Find<CurveConveyor>(_snCurve);
+            SnapCheck($"the bend's belt picture scrolled while it ran (belt {bend?.HasBelt}, offset {bend?.BeltOffset:0.000})",
+                bend is { HasBelt: true } && bend.BeltOffset > 0.0f);
             _snPhase = 2;
         }
     }
@@ -54,7 +74,49 @@ public partial class SelfTest
                 _snPhase = _snPass ? 1 : 2;
                 break;
             case 2:
+                // Plan 45: once everything is off the belt picture stands still.
+                CurveConveyor? still = Main.View.Find<CurveConveyor>(_snCurve);
+                // Let the off command reach the bend first (it comes through the tag store), then compare two samples.
+                if (++_snStillFrames == 60)
+                {
+                    _snStillOffset = still?.BeltOffset ?? -1.0f;
+                }
+
+                if (_snStillFrames < 120)
+                {
+                    break;
+                }
+
+                SnapCheck("the bend's belt picture stands still when it is off", still is not null && still.BeltOffset == _snStillOffset);
                 SaveScreenshot(suffix: "_snap");
+                BuildAngledRide();              // plan 51: first, the order that used to disturb the rows after it
+                _snPhase = 12;
+                break;
+            case 3:
+                BuildSnapRow(chain: true);
+                _snPhase = 4;
+                break;
+            case 5:
+                SaveScreenshot(suffix: "_snap_chain");
+                BuildSnapRow(chain: false);
+                _snPhase = 6;
+                break;
+            case 7:
+                SaveScreenshot(suffix: "_snap_slanted");
+                BuildArmRow(right: false);                  // plan 49: the pivot arm sorter beside a belt, on either side
+                _snPhase = 8;
+                break;
+            case 9:
+                SaveScreenshot(suffix: "_snap_arm_left");
+                BuildArmRow(right: true);
+                _snPhase = 10;
+                break;
+            case 11:
+                SaveScreenshot(suffix: "_snap_arm_right");
+                // Plan 48: last, in an empty scene, so that it cannot disturb the rows above.
+                Editor.SetDesignMode(true);
+                Editor.NewScene();
+                CheckAngledRow();
                 _reported = true;
                 GD.Print(_snPass ? "SELFTEST RESULT: PASS" : "SELFTEST RESULT: FAIL");
                 GetTree().Quit(_snPass ? 0 : 1);
@@ -75,6 +137,7 @@ public partial class SelfTest
 
         // The curve, placed far away with yaw 0; without clicking it lands on the grid and keeps its yaw.
         SceneItem? curve = Editor.Place("belt_conveyor_curved", 3.0f, 3.0f);
+        _snCurve = curve?.Name ?? string.Empty;
         PortSnap? none = Editor.DragSelectedTo(-1.9f, -0.9f, clickOn: false);
         SceneItem? onGrid = curve is null ? null : Main.Scene.Find(curve.Id);
         SnapCheck($"Alt: no click, on the grid at ({onGrid?.X}, {onGrid?.Z}) yaw {onGrid?.Yaw}",
@@ -122,6 +185,56 @@ public partial class SelfTest
 
         Main.Camera.Frame(new Vector3(-2.5f, 0.8f, -1.5f), 9.0f);
         Main.Sim.Run();
+    }
+
+    /// <summary>
+    /// Plan 48: a row of three belts under 30 degrees, clicked together with the editor, far from the line; then a group of two
+    /// belts dragged to the end of the row, which turns along. Also: no overlap marker for the row.
+    /// </summary>
+    private void CheckAngledRow()
+    {
+        const double angle = 30.0;
+        double cos = Math.Cos(angle * Math.PI / 180.0);
+        double sin = Math.Sin(angle * Math.PI / 180.0);
+        SceneItem? previous = Editor.Place("belt_conveyor_2m", 6.0f, -8.0f, (float)angle);
+        bool all = previous is not null;
+        for (int i = 0; i < 2 && previous is not null; i++)
+        {
+            SceneItem? next = Editor.Place("belt_conveyor_2m", 20.0f, -12.0f - 4.0f * i);
+            if (next is null)
+            {
+                all = false;
+                break;
+            }
+
+            ScenePort end = ScenePorts.Ports(previous, Main.Catalog.Get(previous.Asset)).First(p => !p.IsIn);
+            PortSnap? snap = Editor.DragSelectedTo((float)(end.X + 1.05), (float)(end.Z + 0.05));
+            SceneItem? placed = Main.Scene.Find(next.Id);
+            all &= snap is not null && placed is not null && Math.Abs(placed.Yaw - angle) < 1e-6 && Meets(previous.Id, next.Id);
+            previous = placed;
+        }
+
+        SnapCheck("three belts clicked together under 30 degrees, the ends meet to the millimetre", all);
+
+        SceneItem? headA = Editor.Place("belt_conveyor_2m", 20.0f, -24.0f);
+        SceneItem? headB = Editor.Place("belt_conveyor_2m", 22.0f, -24.0f);
+        bool group = headA is not null && headB is not null && previous is not null;
+        if (group)
+        {
+            Editor.Select(headA!.Id);
+            Editor.SelectMany(new[] { headB!.Id, headA.Id });
+            ScenePort end = ScenePorts.Ports(previous!, Main.Catalog.Get(previous!.Asset)).First(p => !p.IsIn);
+            PortSnap? snap = Editor.DragSelectedTo((float)(end.X + 1.05), (float)(end.Z + 0.05));
+            SceneItem? movedA = Main.Scene.Find(headA.Id);
+            SceneItem? movedB = Main.Scene.Find(headB.Id);
+            group = snap is not null && movedA is not null && movedB is not null
+                && Math.Abs(movedA.Yaw - angle) < 1e-6 && Math.Abs(movedB.Yaw - angle) < 1e-6
+                && Meets(previous.Id, headA.Id) && Meets(headA.Id, headB.Id);
+        }
+
+        SnapCheck("a group of two dragged to the end under 30 degrees turns along and clicks", group);
+        Editor.SelectMany(Array.Empty<string>());
+        SnapCheck($"no overlap marker for the row under 30 degrees ({Editor.OverlapMarkerCount}: {Editor.OverlapWarning})", Editor.OverlapMarkerCount == 0);
     }
 
     /// <summary>True when an out of <paramref name="fromId"/> lies within a millimetre of an in of <paramref name="toId"/>.</summary>

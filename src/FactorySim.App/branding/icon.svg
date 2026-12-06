@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-<title>FactorySim</title>
+<title>Ladderlane</title>
 <defs><linearGradient id="beam" gradientUnits="userSpaceOnUse" x1="100.3" y1="270.7" x2="274.1" y2="271.1"><stop offset="0" stop-color="#F5A70D" stop-opacity="0.95"/><stop offset="1" stop-color="#F5A70D" stop-opacity="0.45"/></linearGradient></defs>
 <rect x="23" y="23" width="466" height="466" rx="64" fill="#FFFFFF" stroke="#1E2A44" stroke-width="22"/>
 <path d="M104,112 L168,112 M202,112 L303,112 M357,112 L408,112 M168,83 L168,141 M202,83 L202,141 M315.7,89.1 A27,27 0 0 0 315.7,134.9 M344.3,89.1 A27,27 0 0 1 344.3,134.9" fill="none" stroke="#1E2A44" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>

@@ -1,3 +1,4 @@
+using FactorySim.Core;
 using Godot;
 
 namespace FactorySim.App;
@@ -63,16 +64,58 @@ public partial class SelfTest
     {
         Ui.Hud hud = Main.Hud;
         PopupMenu menu = hud.HelpMenu.GetPopup();
-        bool items = menu.ItemCount == 3
-            && menu.GetItemText(menu.GetItemIndex(Ui.Hud.HelpWelcome)) == "Aan de slag"
-            && menu.GetItemText(menu.GetItemIndex(Ui.Hud.HelpAbout)) == "Over FactorySim";
+        // Plan 36: a fixed text per language, so a run with --lang=en checks that English is really used.
+        bool english = FactorySim.Core.Localization.Strings.Current.Active == "en";
+        bool items = menu.ItemCount == 4
+            && menu.GetItemText(menu.GetItemIndex(Ui.Hud.HelpWelcome)) == (english ? "Getting started" : "Aan de slag")
+            && menu.GetItemText(menu.GetItemIndex(Ui.Hud.HelpAbout)) == (english ? $"About {AppInfo.Name}" : $"Over {AppInfo.Name}")
+            && menu.GetItemText(3) == (english ? "Language" : "Taal");
+        RunUiLanguageMenu();
         menu.EmitSignal(PopupMenu.SignalName.IdPressed, (long)Ui.Hud.HelpWelcome);
         bool welcome = hud.WelcomeWindow.Visible;
         hud.WelcomeWindow.Hide();
         menu.EmitSignal(PopupMenu.SignalName.IdPressed, (long)Ui.Hud.HelpAbout);
         bool about = Main.About.Visible;
         Main.About.Hide();
+        // Plan 70: the text of the shortcuts grew (the programming window); the window must still fit the smallest window of the toolbar test.
+        Vector2I rootSize = GetTree().Root.Size;
+        GetTree().Root.Size = new Vector2I(1280, 800);
+        menu.EmitSignal(PopupMenu.SignalName.IdPressed, (long)Ui.Hud.HelpShortcuts);
+        Vector2I help = hud.HelpDialog.Size;
+        bool shortcuts = hud.HelpDialog.Visible && help.Y <= 800 && help.X <= 1280;
+        GD.Print($"SELFTEST ui help shortcuts window: size={help} fits 1280 x 800={shortcuts}");
+        hud.HelpDialog.Hide();
+        GetTree().Root.Size = rootSize;
+        SortersCheck("the shortcuts window fits a window of 1280 x 800", shortcuts);
         GD.Print($"SELFTEST ui help menu: items={items} welcome={welcome} about={about}");
         SortersCheck("Help menu opens Aan de slag and Over", items && welcome && about);
+    }
+
+    /// <summary>Plan 36: the submenu Taal lists the language files, marks the active one, and a choice gives a message in that language.</summary>
+    private void RunUiLanguageMenu()
+    {
+        Ui.Hud hud = Main.Hud;
+        PopupMenu languages = hud.LanguageMenu;
+        string active = FactorySim.Core.Localization.Strings.Current.Active;
+        var codes = new System.Collections.Generic.List<string>();
+        string? checkedCode = null;
+        for (int i = 0; i < languages.ItemCount; i++)
+        {
+            string code = (string)languages.GetItemMetadata(i);
+            codes.Add(code);
+            if (languages.IsItemChecked(i))
+            {
+                checkedCode = code;
+            }
+        }
+
+        string other = active == "en" ? "nl" : "en";
+        string toOther = hud.PickLanguage(other);
+        string back = hud.PickLanguage(active);
+        bool messages = toOther == (other == "en" ? $"The language will be English after {AppInfo.Name} restarts." : $"De taal is Nederlands na een herstart van {AppInfo.Name}.")
+            && back == T("language.same");
+        GD.Print($"SELFTEST ui languages: {string.Join(",", codes)} checked={checkedCode} active={active} toOther='{toOther}'");
+        SortersCheck("language menu lists nl and en and marks the active one", codes.Contains("nl") && codes.Contains("en") && checkedCode == active);
+        SortersCheck("choosing a language answers in that language", messages);
     }
 }

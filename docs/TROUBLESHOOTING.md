@@ -130,13 +130,13 @@ Speelt als de projectmap alsnog onder OneDrive komt te staan.
 
 **Oplossing**: laat bij de balken maar één item tegelijk staan. In de zelftest heeft de emitter van die rij een interval van 8 s. Het staat bij de bekende beperkingen in `SCENES.md`.
 
-### Een bochtband scrolt niet — *Bevestigd 2026-11-20, laten staan*
+### Een bochtband scrolt niet — *Opgelost 2026-11-29*
 
 **Symptoom**: de band van `belt_conveyor_curved` en `roller_conveyor_curved` beweegt niet mee terwijl de dozen wel door de bocht gaan.
 
-**Oorzaak**: het model heeft geen `Belt`-object met een textuur die langs de boog loopt; de strook is een stuk vlak.
+**Oorzaak**: het model had geen `Belt`-object met een textuur die langs de boog loopt; de strook was een stuk vlak, en de rollenbocht had helemaal geen rollen.
 
-**Oplossing**: nog niet. Alleen doen als het eenvoudig blijkt (zie plan 02); de simulatie zelf is goed.
+**Oplossing**: de bochtband heeft nu een eigen object `Belt` met een UV die langs de boog loopt, en de app schuift de textuur zoals op een rechte band. De rollenbocht heeft kegelrollen (`Roller_00` …) die om hun eigen as meedraaien. Alleen het beeld beweegt; de simulatie is niet veranderd. Na het vervangen van een `.glb` moet Godot het opnieuw importeren (`--import`, of de editor openen), anders ziet een zelftest nog het oude model.
 
 ### Tijdschaal: `Engine.TimeScale` maakt de physics-stap groter — *Gemeten 2026-11-21*
 - **Vraag** (plan 09, stap 0): wat doet `Engine.TimeScale` in Godot 4.7.2 met de physics-ticks?
@@ -152,7 +152,7 @@ Speelt als de projectmap alsnog onder OneDrive komt te staan.
 
 **Oorzaak**: de export is niet byte voor byte reproduceerbaar.
 
-**Oplossing**: zet alleen de bestanden terug die je niet bedoelde, bijvoorbeeld `git status --short | grep "\.glb$" | awk '{print $2}' | grep -v mijn_asset | xargs git checkout --`. Neem `catalog.json` niet mee in een `git checkout` van een map: de catalogus hoort bij de rebuild en staat op twee plekken (`assets/library/` en `src/FactorySim.App/library/`). Na `--only=...` ook `docs/assets-preview/library_<categorie>.png` terugzetten: die wordt dan overschreven met een blad van alleen die assets.
+**Oplossing**: zet alleen de bestanden terug die je niet bedoelde, bijvoorbeeld `git status --short | grep "\.glb$" | awk '{print $2}' | grep -v mijn_asset | xargs git checkout --`. Neem `catalog.json` niet mee in een `git checkout` van een map: de catalogus hoort bij de rebuild en staat op twee plekken (`assets/library/` en `src/FactorySim.App/library/`). `--only=...` maakt geen contactbladen meer; wil je de bladen in `docs/assets-preview` vernieuwen, draai dan `--sheets-only=<categorie>` (ze komen uit de hele catalogus).
 
 Wil je geen `git checkout --` gebruiken, zet de onbedoelde modellen dan weg met `git stash push -m "rebuild-glb <taak> <datum>" -- <bestanden>` (taak 13, 2026-11-21: 14 modellen in beide mappen). Draai daarna `--import` en kijk opnieuw naar `git status`.
 
@@ -229,7 +229,7 @@ Wil je geen `git checkout --` gebruiken, zet de onbedoelde modellen dan weg met 
 
 **Symptoom**: de app opent niet de MVP-scène, het PLC-venster toont niet poort 502, of het venster staat op een andere plek dan verwacht.
 
-**Oorzaak**: sinds taak 15 onthoudt de app scène, PLC-velden, camera, onderpaneel en venster in `%APPDATA%\Godot\app_userdata\FactorySim\settings.cfg`.
+**Oorzaak**: sinds taak 15 onthoudt de app scène, PLC-velden, camera, onderpaneel en venster in `%APPDATA%\Ladderlane\settings.cfg`.
 
 **Oplossing**: dat is zo bedoeld. Terug naar de standaard: sluit de app en verwijder `settings.cfg`. Een scène met `--scene=` op de commandoregel gaat altijd voor. Een venster dat op een scherm stond dat er niet meer is, komt vanzelf op de standaardplek.
 
@@ -237,7 +237,7 @@ Wil je geen `git checkout --` gebruiken, zet de onbedoelde modellen dan weg met 
 
 **Symptoom**: bij het starten of bij *Openen…* verschijnt de vraag of een automatisch opgeslagen versie hersteld moet worden.
 
-**Oorzaak**: sinds taak 16 schrijft de editor elke 2 minuten (en bij het verlaten van de ontwerpmodus) een kopie van een gewijzigde scène naar `%APPDATA%\Godot\app_userdata\FactorySim\autosave\`. Er is een kopie die nieuwer is dan het scènebestand, bijvoorbeeld na een crash of omdat je niet hebt opgeslagen.
+**Oorzaak**: sinds taak 16 schrijft de editor elke 2 minuten (en bij het verlaten van de ontwerpmodus) een kopie van een gewijzigde scène naar `%APPDATA%\Ladderlane\autosave\`. Er is een kopie die nieuwer is dan het scènebestand, bijvoorbeeld na een crash of omdat je niet hebt opgeslagen.
 
 **Oplossing**: *Herstellen* laadt de kopie (nog niet opgeslagen; de kopie blijft staan tot je *Opslaan* kiest). *Niet nu* laat alles zoals het is; de vraag komt terug tot je de scène opslaat. Wil je de kopieën kwijt: sla de scène op, of verwijder de bestanden in de map `autosave`.
 
@@ -325,7 +325,7 @@ De zelftest start `run_test.py` als subprocess. Zou hij op de main thread op het
 
 **Oorzaak**: de eigen map is nu `user://scenes/`. De app kopieert `user://levels/` daarheen bij de **eerste** start na de update en daarna nooit meer (het bestand `.migrated-from-levels` in de nieuwe map onthoudt dat). Wat je daarna nog in de oude map zet, ziet de galerij niet.
 
-**Oplossing**: de oude map staat er nog (`%APPDATA%\Godotpp_userdata\FactorySim\levels\`). Open zo'n bestand met *Scène* → *Importeren…* (die toont `.fslevel.json` en `.fsscene.json`) en sla het op; of verwijder `.migrated-from-levels` uit de map `scenes` en start de app opnieuw (bestaande scènes worden niet overschreven).
+**Oplossing**: de oude map staat er nog (`%APPDATA%\Ladderlane\levels\`). Open zo'n bestand met *Scène* → *Importeren…* (die toont `.fslevel.json` en `.fsscene.json`) en sla het op; of verwijder `.migrated-from-levels` uit de map `scenes` en start de app opnieuw (bestaande scènes worden niet overschreven).
 
 ### `Scene` betekent in de app twee dingen — *Ontwerp 2026-11-23*
 
@@ -335,7 +335,7 @@ Godot heeft geen type `Scene`, wel `PackedScene` en `SceneTree`; daar botst niet
 
 - **Windows toont nog het oude icoon** (Godot-logo in de taakbalk of in de Verkenner): Windows houdt iconen vast in een cache. Voer `ie4uinit.exe -ClearIconCache` uit, of meld je af en weer aan.
 - **Nog het Godot-icoon in de taakbalk bij starten met `--path`**: volgens de Godot-docs geldt `config/windows_native_icon` voor de geëxporteerde app; vanuit de editor of met `--path` kan Godot het standaard-icoon tonen. Echt controleren kan pas na de export (plan `windows-export`, dat de `.ico` ook als exe-icoon zet).
-- **Het icoon op 16 px is een vlek**: het volledige icoon heeft te veel details voor 16 en 24 px; daarom gebruikt de `.ico` daar `factorysim-icon-small.svg` met een grotere doos en dunnere lijnen om de doos (de eerste versie met dikke lijnen om de doos liet op 16 px geen amber over).
+- **Het icoon op 16 px is een vlek**: het volledige icoon heeft te veel details voor 16 en 24 px; daarom gebruikt de `.ico` daar `ladderlane-icon-small.svg` met een grotere doos en dunnere lijnen om de doos (de eerste versie met dikke lijnen om de doos liet op 16 px geen amber over).
 
 ## Welkomstvenster (plan 30)
 
@@ -347,13 +347,13 @@ Godot heeft geen type `Scene`, wel `PackedScene` en `SceneTree`; daar botst niet
 
 ### Het welkomstvenster komt niet (meer) — *Ontwerp 2026-11-23*
 
-Het venster komt alleen als er nog geen `settings.cfg` is, of als daar `welcome.show = "true"` in staat (na een eerste start die met *Sluiten* is afgesloten). Wie de app al gebruikte vóór plan 30 heeft die sleutel niet en krijgt het venster niet; het staat via **?** → **Aan de slag**. Opnieuw als eerste start: `settings.cfg` weghalen (`%APPDATA%\Godotpp_userdata\FactorySim\`). Een zelftest toont het nooit.
+Het venster komt alleen als er nog geen `settings.cfg` is, of als daar `welcome.show = "true"` in staat (na een eerste start die met *Sluiten* is afgesloten). Wie de app al gebruikte vóór plan 30 heeft die sleutel niet en krijgt het venster niet; het staat via **?** → **Aan de slag**. Opnieuw als eerste start: `settings.cfg` weghalen (`%APPDATA%\Ladderlane\`). Een zelftest toont het nooit.
 
 ## Fouten en crashes (plan 31)
 
 ### De app ging dicht; waar staat wat er misging? — *Bekend 2026-11-23*
 
-In de logmap: `%APPDATA%\Godotpp_userdata\FactorySim\logs\` (ook in *Over*, rij *Logbestanden*). `godot.log` is het log van de laatste start (oudere als `godot<datum>.log`); na een crash staat er ook `crash-<datum>-<tijd>.txt` met de versie en de hele exception. Een fout die de app niet stopt staat onderin de statusregel; **Details** opent `godot.log`.
+In de logmap: `%APPDATA%\Ladderlane\logs\` (ook in *Over*, rij *Logbestanden*). `godot.log` is het log van de laatste start (oudere als `godot<datum>.log`); na een crash staat er ook `crash-<datum>-<tijd>.txt` met de versie en de hele exception. Een fout die de app niet stopt staat onderin de statusregel; **Details** opent `godot.log`.
 
 ### Een C#-exception in `_Process` komt niet bij `AppDomain.UnhandledException` — *Bevestigd 2026-11-23*
 
@@ -378,16 +378,140 @@ In de logmap: `%APPDATA%\Godotpp_userdata\FactorySim\logs\` (ook in *Over*, rij
 **Symptoom**: na `SELFTEST RESULT: PASS` honderden regels `ERROR: Leaked unsafe reference to object` uit `GodotObject.Finalize()` en de exe stopt met *Illegal instruction*.
 **Oorzaak**: vermoedelijk: de zelftest bouwde de scène opnieuw (`SetDesignMode(false)`) en stopte in hetzelfde frame, zodat de .NET-finalizers objecten opruimen die Godot al vrijgaf. Eén keer gezien, daarna niet meer.
 **Oplossing**: na de laatste scènewissel een paar frames wachten vóór `Quit` (`RunUiToolbarFit` wacht 10 frames). Gebeurt het weer, kijk dan welke stap vlak vóór het einde de scène wisselt.
+**Sinds plan 39**: `tools/regress.sh` ziet zo'n crash. Een zelftest faalt bij een exitcode ≠ 0, zonder `SELFTEST RESULT: PASS`, of met `Leaked unsafe reference`, `Illegal instruction` of de crash-handler in het log, ook na PASS; het log blijft bewaard in `$TMPDIR/factorysim-regress/<modus>.log`. In de eerste volledige regressie met die controle (2026-11-24, 40 runs) kwam de crash niet terug. Komt hij terug, begin dan bij dat log.
+
+## Banden met een snelheid via de PLC (plan 40)
+
+### Een band met *Snelheid via PLC* loopt niet — *Bevestigd 2026-11-28*
+
+**Symptoom**: de startbit `<naam>` staat aan, maar de band staat stil; er is geen melding.
+**Oorzaak**: het getal `<naam> speed` is 0. Een nieuwe analoge tag begint op 0, en een PLC-programma dat alleen de startbit zet, schrijft geen snelheid. Een band op 0 % staat stil, zoals een regelaar op 0 Hz. Staat de startbit uit, dan staat hij ook stil, hoe hoog het getal ook is.
+**Oplossing**: laat de PLC beide schrijven (de startbit en een getal van 1 tot 100), of zet in de tag-tabel (kolom *Force*) een getal op `<naam> speed`. Wil je dat de band zonder snelheidstag gewoon aan/uit loopt, zet dan *Snelheid via PLC* uit.
+
+### De knop **Ingebouwde test-PLC** is uit na het aanzetten van *Snelheid via PLC* — *Bevestigd 2026-11-28*
+
+**Symptoom**: in de MVP-scène is de knop grijs; de tooltip zegt dat *Conveyor* de instelling heeft.
+**Oorzaak**: de test-PLC schrijft alleen bits, geen input registers. Met de snelheidstag zou de band stilstaan.
+**Oplossing**: zet *Snelheid via PLC* uit op *Conveyor*, of bestuur de scène met een eigen programma of met force in de tag-tabel.
+
+## Plaatsen en de velden X en Z (plan 41)
+
+### Een aangeklikte band toont een afgeronde plek en komt los als je het andere veld aanpast — *Bevestigd 2026-11-28*
+
+**Symptoom**: een band die tegen een andere is aangeklikt staat bijvoorbeeld op x = 2,8. In het veld *X* staat 2,75, en pas je daarna *Z* aan, dan komt de band los van zijn buurman.
+**Oorzaak**: een invoerveld van Godot rondt zijn waarde af op een veelvoud van zijn stap (0,25 m), en de editor zette bij elke wijziging beide assen op het raster.
+**Oplossing**: de velden *X* en *Z* hebben een waarde-stap van 1 mm en tonen de echte plek; elk veld verplaatst alleen zijn eigen as. De pijltjes houden hun eigen stap: de rastermaat, of 0,01 m in *Vrij*. Een getypte waarde gaat in *Raster* naar het raster.
+
+## Bedieningspaneel (plan 42)
+
+### Het losse paneel is een eigen venster van Windows, maar zonder scherm niet — *Bevestigd 2026-11-28*
+
+**Wat je ziet:** het paneel dat je met ⧉ losmaakt, staat in een eigen venster dat je naar een ander scherm kunt slepen. In een headless zelftest is het een zwevend venster binnen het hoofdvenster.
+
+**Waarom:** het venster vraagt een echt venster van het besturingssysteem (`ForceNative`); zonder weergaveserver valt Godot terug op een ingebed venster. De rest van de dialogen blijft ingebed. Het venster moet onzichtbaar zijn als `ForceNative` wordt gezet, anders meldt Godot een fout.
+
+**Wat nog niet gecontroleerd is:** de beeldsnelheid met het venster open, de eigen menu's in het venster en een tweede scherm.
+
+### Het programmeervenster: wat Godot 4.7.2 wel en niet doet — *Bevestigd 2026-12-01*
+
+Gemeten met de zelftest `plcwin`, zonder scherm en met een scherm. Voor wie het venster verder bouwt:
+
+- **Eigen venster**: een `Window` met `ForceNative = true` is een echt venster van Windows (zet het onzichtbaar vóór je `ForceNative` zet). Zonder weergaveserver is het een ingebed venster, en `CodeEdit`, signalen en knoppen werken er gewoon in.
+- **Menu's en dialogen**: met `GuiEmbedSubwindows = true` op het venster zelf is een `PopupMenu` in dat venster ingebed (het is geen los venster van Windows).
+- **Omzetten**: verbergen, `ForceNative` omzetten en weer tonen werkt, van eigen venster naar zwevend venster en terug, zonder dat het venster opnieuw gemaakt hoeft te worden.
+- **Een ingebed venster neemt de toetsen**: zolang een zwevend venster de focus heeft, komen toetsen niet bij het hoofdvenster. Een `.` in het venster doet dus geen *Stap*; in een eigen venster van Windows komt de toets sowieso niet bij het hoofdvenster.
+- **`CodeEdit`** heeft wat een ST-editor nodig heeft: een eigen `SyntaxHighlighter` in C# (override van `_GetLineSyntaxHighlighting`, met `color` per kolom), `GetRectAtLineColumn`, een eigen gutter (`AddGutter`, `SetGutterType`, `SetLineGutterText`) en code-aanvulling (`AddCodeCompletionOption`, `UpdateCodeCompletionOptions`).
+- **Headless** is het hoofdvenster maar 64 × 64 pixels groot: een venster dat je centreert, krijgt een negatieve plek en Godot meldt `Window 0 spawned at invalid position`. Zet het er met een rechthoek op (0, 0).
+- **Toetsen versturen in een test**: `Window.PushInput` doet in Godot 4.7.2 ook het ongehandelde deel; `PushUnhandledInput` erbovenop geeft een waarschuwing.
+- **F7 en andere sneltoetsen van het venster**: vang ze op met `_Input` van een node in dat venster. `_ShortcutInput` krijgt een toets die met `PushInput` in een test wordt gestuurd niet. Tekst die je in een test met `CodeEdit.Text` zet, geeft geen `TextChanged`: roep het signaal zelf aan als iets op het typen moet reageren.
+- **Aanvullen**: `CodeCompletionPrefixes` met alle letters, de punt en de underscore laat `CodeEdit` na elke toets om opties vragen (`CodeCompletionRequested`); de opties zijn terug te lezen met `GetCodeCompletionOptions()` (`insert_text`).
+
+**Nog niet gemeten:** het venster op een tweede scherm en de beeldsnelheid tijdens een draaiende simulatie. Met het venster open en de scène stil haalt het hoofdvenster ongeveer 60 beelden per seconde (de verversing van het scherm).
+
+### Laden en starten: wat er vooral fout kan gaan — *Bevestigd 2026-12-01*
+
+- **De toestand van de PLC staat nergens opgeslagen**: *STOP*, *RUN* en *FOUT* volgen uit de verbinding die de scène nu heeft. Een reset zet de PLC op een koude start en haalt hem uit *FOUT*, en een wijziging van de scène verbreekt de verbinding; een bewaarde toestand zou dan liegen.
+- **De band blijft draaien na Stoppen**: de uitgangen die de PLC laatst schreef, blijven anders in de ingang van de actuatoren staan. *Stoppen* zet ze daarom zelf op nul en legt ze vast.
+- **Een timer die de editor overleeft**: het oplichten van een regel na een klik op een melding eindigt met een timer. Wordt het programma intussen vervangen (een nieuwe scène), dan meldde Godot `ObjectDisposedException`; het beëindigen controleert nu of de editor nog bestaat.
+- **Eerst de modus, dan de symbolen**: *Laden en starten* schakelt van ontwerpen naar simuleren; dat maakt nieuwe tags. De I/O-symbolen moeten dus daarna worden gelezen, niet ervoor.
+
+### De I/O-tabel en wat er gebeurt als de scène verandert — *Bevestigd 2026-12-01*
+
+- **Een wijziging van de scène verbreekt de ingebouwde PLC niet meer.** `Main.ApplyScene` bindt het geladen programma opnieuw tegen de nieuwe tags (`PlcSession.Rebind`): compileert het nog, dan blijft de PLC in RUN met een koude start; anders gaat hij naar STOP en zegt de statusbalk *PLC: fout na wijziging van de scène*. Een verbinding met Modbus of de test-PLC wordt nog wel verbroken. De PLC start niet vanzelf weer als de scène later weer past: laad het programma opnieuw.
+- **De meldingen gaan over de tekst die je ziet.** Na een wijziging van de scène controleert het venster de getypte tekst, niet de tekst die geladen is. Heb je na het laden iets getypt, dan kan de PLC gestopt zijn door de geladen tekst terwijl de meldingen over de getypte tekst gaan.
+- **Een verdwenen variabele zonder lijkende naam geeft `T002`**, niet `T001`: de melding noemt dan geen suggestie. Een test die op `T001` let, moet beide accepteren.
+- **Tekst in een `CodeEdit` vervangen en ongedaan maken**: `Text = …` wist de geschiedenis van ongedaan maken. Vervang je een hele tekst in één stap, doe dat dan met `BeginComplexOperation`, `SelectAll`, `InsertTextAtCaret` en `EndComplexOperation`; na ongedaan maken komt het signaal `TextChanged` uitgesteld, binnen een paar beelden. Wie de tekst meteen in een model nodig heeft, schrijft hem er zelf in.
+- **Een eigen teken-callback van een cel in een `Tree` (`SetCustomDrawCallback`) wordt alleen aangeroepen als de cel in `CELL_MODE_CUSTOM` staat.** Teken er dan op met `Tree.GetCustomDrawingCanvasItem()` (`RenderingServer.CanvasItemAddLine`). Zo staat een verdwenen variabele doorgestreept in de tabel. Zonder scherm wordt er niets getekend, dus alleen een zelftest met een venster ziet het.
+- **Het venster werd breder dan het scherm**: een label zonder `ClipText` in de statusbalk zet de minimale breedte van het hele venster, en de tabel liep bij 960 pixels buiten beeld. De langste tekst (*Gecontroleerd: …*) kapt nu af.
+### Live waarden: wat er vooral fout kan gaan — *Bevestigd 2026-12-01*
+
+- **Een eigen tekening in een `CodeEdit` is niet te zien**: `_Draw` van een afgeleide `CodeEdit` wordt wel aangeroepen, maar wat erin getekend wordt komt niet op het scherm (de labels achter de regels waren onzichtbaar en een felle rechthoek in `_Draw` ook; alleen wat de editor zelf tekent, zoals de tint en het teken in de gutter, is te zien). Teken in een kind-`Control` over de editor (volledige rechthoek, `MouseFilter = Ignore`, de plek van een regel uit `GetRectAtLineColumn` van de ouder) en laat hem elk beeld opnieuw tekenen zolang er iets te tekenen is, anders lopen de tekeningen niet mee met het scrollen. Zo staan de labels achter de regels (`StLiveLayer`) en de onderstreping van een melding (`StMarkLayer`). Een teller die zegt dat er getekend is, bewijst niets over de pixels: lees de afbeelding van het venster terug (`GetTexture().GetImage()`) en zoek de kleur op de plek.
+- **`GetRectAtLineColumn(regel, kolom)` geeft de rechthoek van het teken vóór die kolom** (Godot 4.7.2): kolom 0 en kolom 1 geven dezelfde x, en kolom *n* de x van teken *n* − 1. Wie iets onder of tegen een kolom tekent, zit een teken te vroeg; de onderstreping van een melding stond daardoor eerst één teken links van de tekst. De y en de hoogte van de rechthoek kloppen wel, en `GetRectAtLineColumn(regel, 0)` ook (het begin van de tekst). De onderstreping meet daarom de breedte van de tekst vóór de kolom met het lettertype van de editor (`Font.GetStringSize`), vanaf het begin van de tekst (`GetTotalGutterWidth()` plus de linkermarge van de stijl `normal`, min `ScrollHorizontal`). De breedtes in de rechthoeken zijn hele getallen (8 bij een teken van 8,67 pixels): reken op een à twee pixels.
+- **Een geschreven waarde is niet meteen te zien**: ze geldt bij het begin van de volgende scan. In pauze dus pas na *Stap*; de tabel toont tot dan `TRUE → FALSE`.
+- **Schrijven in een I/O-variabele doet niets**: een scan zet de ingangen over de variabele heen en het programma schrijft de uitgangen zelf. Een I/O-variabele forceer je via zijn tag; die force staat ook in het tabblad *Tags*.
+- **Na een FOUT weigert *Laden en starten* elk programma**: de melding van de PLC staat in *Meldingen* en is een fout; telt ze mee als resultaat van *Controleren*, dan wordt het opnieuw laden geblokkeerd. Ze telt daar niet mee.
+- **Een lange melding maakt het venster breder dan het is**: de minimale breedte van de statusbalk groeit met de tekst en alles wordt afgesneden. Het label met de toestand van de PLC heeft een eigen breedte en kapt af met puntjes; de tooltip heeft de hele tekst.
+- **Een waarde achter de verkeerde regel**: de regels van de labels en van een FOUT komen uit het geladen programma. Is de tekst daarna veranderd, dan verdwijnen de labels en wordt de regel van een FOUT niet meer gemarkeerd, tot het programma opnieuw is geladen of de tekst terug is.
+- **Een tekst in de vraag wordt niet gelezen**: een waarde is code (`TRUE`, `42`, `16#FF`, `1.5`, `T#2s300ms`), met een punt als decimaalteken. `1,5` en een kaal `2300` voor een TIME worden geweigerd, met een voorbeeld in de melding.
+
+### De knop **Ingebouwde test-PLC** is uit in een nieuwe scène — *Bevestigd 2026-11-28*
+
+**Waarom:** de test-PLC heeft `Start button`, `Stop button` en `Run lamp` nodig, en een nieuwe scène heeft die niet. **Oplossing:** zet in **Scène ▾ → Bedieningspaneel…** het vinkje van de vaste drie aan (en geef de scène onderdelen die bij de sorteerlogica passen).
+
+## Kraan en robot met een getal (plan 44)
+
+### De kraan gaat naar het verkeerde vak, of de robot naar de vorige positie — *Bevestigd 2026-11-29*
+
+**Symptoom**: met *Doelvak als getal* (of *Positie als getal*) rijdt de kraan naar het vak van de vorige `go`; het nieuwe vaknummer lijkt een rit te laat.
+**Oorzaak**: het PLC-programma zet `go` aan en schrijft het getal pas in de scan daarna. De app leest `go` op de opgaande flank, op dat moment staat het oude getal er nog. Met vier bits speelt hetzelfde, maar bij een getal valt het minder op.
+**Oplossing**: schrijf het getal in dezelfde scan als `go`, of eerder. In ST: eerst `IO.oCraneTarget := nVak;` en pas daarna `IO.oCraneGo := TRUE;` (of in dezelfde scan, vóór de uitgangen worden geschreven).
+
+### `go line` geeft error en de arm beweegt niet — *Bevestigd 2026-11-29*
+
+**Symptoom**: `error` gaat aan zodra `go line` komt; er beweegt niets.
+**Oorzaak**: de lijn wordt vooraf in stappen van 5 mm doorgerekend en dan geweigerd als één punt onbereikbaar is, een as buiten zijn bereik komt, een as meer dan 10° tussen twee stappen springt (vlak langs de voet), `rz` buiten ± 400° ligt, of de arm begint met de grijper schuin (bijvoorbeeld na een geleerde positie).
+**Oplossing**: begin met de grijper omlaag (`go` naar home of `go point`), kies een eindpunt binnen bereik en laat de lijn niet vlak langs de voet lopen; knip een lange lijn in twee stukken met een tussenpunt.
+
+## Eigen adressen en namen (plan 43)
+
+### Een eigen adres is automatisch geworden — *Bevestigd 2026-11-28*
+
+**Symptoom**: bij het openen of na een wijziging meldt de statusregel dat het eigen adres van een tag niet kon blijven.
+**Oorzaak**: een dubbel adres (twee tags op dezelfde plek, bijvoorbeeld in een met de hand bewerkt bestand), een adres buiten het bereik, of de soort van de tag past niet meer bij het gebied (een instelling veranderde de tag).
+**Oplossing**: kies het adres opnieuw bij *Aansluitingen* of in de I/O-lijst. Het bestand opent altijd en andere adressen veranderen niet.
+
+### De knop **Ingebouwde test-PLC** is uit nadat ik een adres koos — *Bevestigd 2026-11-28*
+
+**Symptoom**: in de MVP-scène is de knop grijs; de tooltip noemt een tag die ergens anders staat, of een gebied met meer dan 64 adressen.
+**Oorzaak**: de test-PLC kent alleen de adressen van de MVP-scène en heeft 64 adressen per gebied.
+**Oplossing**: zet de tag terug met ↺, of bestuur de scène met een eigen programma.
+
+### Een variabelenaam heeft een cijfer erachter gekregen — *Bevestigd 2026-11-28*
+
+**Symptoom**: `IO.iAtPusher2` terwijl je `IO.iAtPusher` verwachtte.
+**Oorzaak**: twee tags leiden dezelfde naam af (`At pusher` en `At-pusher`), en Structured Text maakt geen onderscheid tussen hoofdletters en kleine letters.
+**Oplossing**: kies de naam zelf bij *Aansluitingen* of in de I/O-lijst.
 
 ## Windows-export (plan 32)
 
 ### Export: "no solution file was found at …\src\FactorySim.App\FactorySim.App.sln" — *Bevestigd 2026-11-24*
 
-**Symptoom**: `bash tools/export.sh` (of *Project → Export*) geeft per C#-script `ERROR: Export .NET Project: This project contains C# files but no solution file was found` en `res://….cs is a C# file but no solution file exists`. Er komt toch een `FactorySim.exe` en een `.pck`, maar geen map `data_FactorySim.App_windows_x86_64`; zo'n exe start zonder C#.
+**Symptoom**: `bash tools/export.sh` (of *Project → Export*) geeft per C#-script `ERROR: Export .NET Project: This project contains C# files but no solution file was found` en `res://….cs is a C# file but no solution file exists`. Er komt toch een `Ladderlane.exe` en een `.pck`, maar geen map `data_FactorySim.App_windows_x86_64`; zo'n exe start zonder C#.
 **Oorzaak**: Godot zoekt de solution naast `project.godot`, met de naam van `dotnet/project/assembly_name` (`FactorySim.App.sln`). De repo had alleen `FactorySim.sln` in de root.
 **Oplossing**: `src/FactorySim.App/FactorySim.App.sln` met App en Core en de configuraties `Debug`, `ExportDebug`, `ExportRelease`. Het exportscript stopt nu met `EXPORT FAILED` als Godot een `ERROR` meldt of als de DLL's ontbreken.
 
-### Export: de zip mislukt met "het bestand … FactorySim.exe wordt gebruikt door een ander proces" — *Bevestigd 2026-11-24*
+### Export: `ERROR: Condition "f.is_null()" is true` bij `get_multiple_md5` — *Gezien 2026-12-06, oorzaak niet vastgesteld*
+
+**Symptoom**: `bash tools/export.sh` stopt met `EXPORT FAILED: Godot reported errors`; in `export/godot-export.log` staan deze regels tussen het opnieuw importeren van alle assets. Het aantal verschilt per keer (2, daarna 7).
+**Oplossing**: laat Godot eerst zelf importeren (`godot --headless --path src/FactorySim.App --import`) en exporteer direct daarna; de export had toen niets meer te importeren en gaf geen fouten. Het importeren zelf kan dezelfde regels nog melden (4 bij de laatste keer); die kun je negeren zolang de export daarna schoon is. Zet de `.import`-bestanden pas na de export terug: na `git checkout -- "*.import"` importeert de volgende export alles opnieuw.
+
+### De robot pakt een doos niet meer — *Nieuw*
+
+**Symptoom**: de zuignap pakt een item niet; `<naam> item` blijft uit en `<naam> error` is aan zolang `grip` aan staat.
+**Oorzaak**: het item is zwaarder dan de maximale last van de robot (standaard 3 kg voor de kleine robot, 12 kg voor de grote, 25 kg voor de extra grote). Een grote doos is 4 kg.
+**Oplossing**: kies een grotere robot of verhoog *Max. last (kg)* in het eigenschappenpaneel (1–50). `error` gaat uit zodra `grip` uit gaat.
+
+### Export: de zip mislukt met "het bestand … Ladderlane.exe wordt gebruikt door een ander proces" — *Bevestigd 2026-11-24*
 
 **Symptoom**: `Compress-Archive` in `tools/export.sh` faalt direct na de export.
 **Oorzaak**: vlak na het schrijven houdt een ander proces (waarschijnlijk de virusscanner) de nieuwe exe van 105 MB nog even vast.
@@ -398,3 +522,55 @@ In de logmap: `%APPDATA%\Godotpp_userdata\FactorySim\logs\` (ook in *Over*, rij
 **Symptoom**: een waarschuwing bij de export; de exe krijgt dan geen versie in *Eigenschappen → Details*.
 **Oorzaak**: de versie van een Windows-exe mag alleen cijfers en punten bevatten; zonder `application/file_version` neemt Godot `config/version`.
 **Oplossing**: `application/file_version` en `product_version` in `export_presets.cfg` op `0.1.0.1` (beta 1). Bij een nieuwe versie bijwerken; `tools/export.sh` waarschuwt als ze niet bij `config/version` passen.
+
+### De werkbalk is bij 1280 px te breed na een nieuwe knop — *Bevestigd en opgelost 2026-12-02*
+
+**Symptoom**: de zelftest `ui` faalt bij 1280 px in de simulatiemodus (werkbalk 1309 px, venster 1280). **Oorzaak**: een extra icoon in de werkbalk en een langere tekst op de PLC-knop (`FixWidth` neemt de breedste tekst). **Oplossing**: zet een nieuwe knop in de hoek van de 3D-weergave (`Shell.ViewButtons`), naast de knop die het paneel losmaakt, en controleer met `--selftest=ui` en `--selftest=ui --lang=en`.
+
+### Een zelftest geeft een andere uitkomst bij de wielsorteerder als er eerder een bewerking was — *Bevestigd en opgelost 2026-11-30*
+
+**Symptoom**: in de zelftest `snap` liepen de dozen over de 45°-wielsorteerder soms 0,8 cm en soms 7,6 cm naast de middellijn van de uitgaande band, en vroeger viel er een doos van de baan. Het verschil verscheen zodra er vóór de rij een extra onderdeel was geplaatst, ook als de scène daarna opnieuw werd begonnen.
+
+**Oorzaak**: er blijft niets in de editor hangen. Bij het opnieuw opbouwen van een scène worden oude onderdelen met `QueueFree` weggehaald, dus hun lichamen staan tot het einde van het frame nog in de physics-wereld terwijl de nieuwe worden gemaakt. Elke bewerking in hetzelfde frame verandert daardoor de interne nummers van de lichamen en de volgorde waarin de physics de contacten oplost. Een doos die half op de band en half op het diagonale dek van de sorteerder ligt, draait dan 1° of 20°. Bewezen met wegwerplichamen: aan het einde van het frame weggegooid veranderen ze de uitkomst, meteen weggegooid niet; een andere snelheid van de sorteerder (tot 1 %) doet niets.
+
+**Oplossing**: het dek van de wielsorteerder en de kettingovername heeft een wrijving van 0,5 in plaats van 1,0 (`DeckFriction` in `Parts/WheelSorter.cs`). De zelftest `bodyorder` bouwt de rij vijf keer, elke keer na een andere geschiedenis: bij een dekwrijving van 0,7 en hoger geven vier geschiedenissen 7,6 cm en één 0,8 cm, bij 0,5 liggen alle vijf op 0,3 cm. Een doos (wrijving 0,7) krijgt van een band en een dek van 1,0 dezelfde gecombineerde wrijving, waarschijnlijk is de verdeling over de twee oppervlakken dan onbepaald; meer solverstappen (`velocity_steps` 30) of de contactcache uitzetten helpt niet. Faalt een zelftest alleen als een ander stuk code eerder loopt, zoek dan eerst naar zo'n afhankelijkheid van de volgorde en niet naar een toestand die blijft hangen.
+
+### Een band klikt niet of loopt naast de baan van de dozen bij een wielsorteerder met een andere hoek dan 45° — *Bevestigd en opgelost 2026-12-02*
+
+**Symptoom**: een wielsorteerder met `"angle": 30` of `60` in de `params` van het onderdeel (scènebestand) voert de dozen onder die hoek af, maar een band die je bij de schuine uitgang houdt klikt niet (30°) of klikt onder 45° (60°); de dozen lopen dan ver naast de middellijn van de band.
+
+**Oorzaak**: de uitgangen werden berekend met de hoek en de maten uit de bibliotheek, het onderdeel in de scène neemt ze uit het onderdeel zelf. Daarnaast was de plek van de uitgang alleen bij 45° gemeten (de doos begint te draaien ± 0,15 m na het begin van het dek, bij elke hoek en lengte, niet op 0,5 × cos(hoek) van het midden).
+
+**Oplossing**: de uitgangen volgen `angle`, `length` en `width` van het onderdeel en liggen op breedte/2 ÷ tan(hoek) − lengte/2 + 0,15 m (zie *SCENES.md*). Gemeten met de zelftest `sorterangle` bij 30°, 60° en 75° (dek van 1,0 m) en 45° (dek van 1,4 m): de dozen lopen binnen 2 cm van de middellijn. Onder 30° en tussen 75° en 90° is niets gemeten; het model toont altijd de wielen van 45°.
+
+### Nederlandse tekst in de Engelse UI (`--lang=en`) — *Bevestigd en opgelost 2026-12-04*
+
+**Symptoom**: met de Engelse UI heet een nieuwe scène *Nieuwe scène* en zegt de statusbalk bij een externe PLC en ×4 *Externe PLC loopt op echte tijd: …*.
+**Oorzaak**: beide teksten werden in `FactorySim.Core` gemaakt als vaste Nederlandse tekst, buiten de taalbestanden om.
+**Oplossing**: een tekst die in Core ontstaat en op het scherm komt, gaat via `Strings.Or("sleutel", "Nederlandse tekst", …)` of `strings.TOr(…)`, met de sleutel in elk bestand in `lang/`. Zonder taalbestanden (de unit tests) blijft het Nederlands. Wil je de vertaling unit-testen, geef de methode dan een optionele `Strings` mee (zoals `Scene.NewName` en `SimController.TimeScaleWarning`) en test met `new Strings(talen, "en")`; zet `Strings.Current` niet in een unit test, want de tests lopen parallel en veel tests verwachten de Nederlandse tekst.
+
+### Een zelftest slaagt in het Nederlands en faalt met `--lang=en` — *Bevestigd en opgelost 2026-12-04*
+
+**Symptoom**: `--selftest=freeplace --lang=en` faalt na ± 7 s op "button Vrij … FAILED" en slaat de rit met de dozen over; zonder `--lang=en` slaagt hij.
+**Oorzaak**: de controle zocht het Nederlandse woord `Vrij` in de statusregel.
+**Oplossing**: vergelijk in een zelftest met de vertaalde tekst van de actieve taal (`T("place.now.free")`) of met de toestand (`Editor.PlacementMode`), nooit met een vaste tekst. `regress.sh` draait `ui` en `freeplace` ook met `--lang=en`.
+
+## Naam en gebruikersmap (plan 86)
+
+### Waar zijn mijn scènes gebleven na de nieuwe naam? — *Bekend 2026-12-06*
+
+- **Symptoom**: na het bijwerken staan eigen scènes, blokken of instellingen niet in de app.
+- **Oorzaak**: sinds de app Ladderlane heet, schrijft hij in `%APPDATA%\Ladderlane\`; daarvoor was dat `%APPDATA%\Godot\app_userdata\FactorySim\`.
+- **Oplossing**: bij de eerste start kopieert de app alles uit de oude map naar de nieuwe, één keer. Niets wordt overschreven en de oude map blijft staan. Het merkteken `.migrated-from-old-folder` in de nieuwe map zegt dat het klaar is. Lukt een bestand niet, dan staat dat in het log (regels met `Plan 86:`) en probeert de volgende start het opnieuw. Zelf opnieuw laten kopiëren: sluit de app en verwijder het merkteken.
+
+### De nieuwe gebruikersmap bestaat al vóór de eerste start — *Gezien 2026-12-06*
+
+- **Symptoom**: na `bash tools/export.sh` staat er al een `%APPDATA%\Ladderlane\` met alleen een lege map `objectdb_snapshots`, terwijl de app niet is gestart.
+- **Oorzaak**: de Godot-editor, ook headless bij het exporteren, maakt de gebruikersmap van het project aan.
+- **Gevolg**: geen. De eenmalige kopie kijkt alleen naar het merkteken `.migrated-from-old-folder`, niet of de map bestaat. Houd dat zo.
+
+### De naam in `project.godot` veranderen verplaatst `user://` — *Bevestigd 2026-12-06*
+
+- **Oorzaak**: zonder eigen map is `user://` gelijk aan `%APPDATA%\Godot\app_userdata\<config/name>\`. Een andere naam levert dan stil een lege map op en alles lijkt weg.
+- **Oplossing**: `application/config/use_custom_user_dir=true` met `custom_user_dir_name="Ladderlane"`. Nagegaan met Godot 4.7.2 .NET: `user://` is dan precies `%APPDATA%\Ladderlane\` (zonder `Godot\app_userdata`) en `OS.GetDataDir()` geeft `%APPDATA%`. De naam van de map hangt daarna niet meer van `config/name` af. De zelftest `ui` controleert de map.
+- Een proces met een andere omgevingsvariabele `APPDATA` krijgt ook een andere `user://`. Zo test je zonder aan echte gegevens te komen.

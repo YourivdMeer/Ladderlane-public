@@ -1,4 +1,4 @@
-(* Global Variable List "IO" — eigen werk, hoort bij de MVP-scène van FactorySim.
+(* Global Variable List "IO" — eigen werk, hoort bij de MVP-scène van Ladderlane.
    Plak dit in een GVL met de naam IO. De volgorde en namen komen overeen met
    src/FactorySim.App/tagmap.json. *)
 VAR_GLOBAL

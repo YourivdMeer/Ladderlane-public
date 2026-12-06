@@ -206,11 +206,11 @@ public sealed class ModbusTcpLink : IPlcLink
             ushort[]? registers = _image.InputRegisterCount > 0
                 ? master.ReadInputRegisters(_options.UnitId, 0, (ushort)_image.InputRegisterCount)
                 : null;
-            _store.ApplyActuators(_image.ExtractActuators(inputs));
-            if (registers is not null)
-            {
-                _store.ApplyActuatorNumbers(_image.ExtractActuatorNumbers(registers));
-            }
+            // One call for both kinds (plan 44): the bits come first on the line, the numbers after them, so a number is at least
+            // as new as the go next to it, and the store keeps the pair together. Do not swap the two requests or split the call.
+            _store.ApplyActuatorImage(
+                _image.ExtractActuators(inputs),
+                registers is not null ? _image.ExtractActuatorNumbers(registers) : new int[_store.AnalogActuatorNames.Count]);
 
             double elapsedMs = clock.Elapsed.TotalMilliseconds;
             lock (_statsGate)

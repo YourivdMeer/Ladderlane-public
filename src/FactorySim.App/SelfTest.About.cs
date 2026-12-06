@@ -25,10 +25,10 @@ public partial class SelfTest
         System.Action<string> real = about.OpenFolder;
         about.OpenFolder = opened.Add;
         string version = about.GetNode<Label>("Column/Version").Text;
-        bool texts = about.GetNode<Label>("Column/Network").Text == AppInfo.NetworkNote
-            && about.GetNode<Label>("Column/Trademark").Text == AppInfo.TrademarkNote
+        bool texts = about.GetNode<Label>("Column/Network").Text == T("about.network")
+            && about.GetNode<Label>("Column/Trademark").Text == T("about.trademark")
             && about.GetNode<Label>("Column/Licences").Text.Contains("THIRD-PARTY-NOTICES.txt");
-        SortersCheck("Over shows the version and the notes", version == $"FactorySim {AppInfo.Version}" && texts);
+        SortersCheck("Over shows the version and the notes", version == $"{AppInfo.Name} {AppInfo.Version}" && texts);
 
         var paths = new List<string>();
         for (int index = 0; index < about.FolderCount; index++)
@@ -43,10 +43,10 @@ public partial class SelfTest
 
         about.OpenFolder = real;
         GD.Print($"SELFTEST ui: Over folders {string.Join(" | ", paths)}");
-        bool rooted = paths.Count == 3 && paths[0] != "uit" && Path.IsPathRooted(paths[0]) && Path.IsPathRooted(paths[2])
-            && (paths[1] == "uit" || Path.IsPathRooted(paths[1]));
+        bool rooted = paths.Count == 3 && paths[0] != T("about.off") && Path.IsPathRooted(paths[0]) && Path.IsPathRooted(paths[2])
+            && (paths[1] == T("about.off") || Path.IsPathRooted(paths[1]));
         SortersCheck("Over lists three folders as full paths", rooted && paths[0].EndsWith("scenes") && paths[2].EndsWith("logs"));
-        SortersCheck("Map openen opens the folder of its row", opened.Count == paths.FindAll(path => path != "uit").Count
+        SortersCheck("Map openen opens the folder of its row", opened.Count == paths.FindAll(path => path != T("about.off")).Count
             && opened.TrueForAll(paths.Contains));
 
         Editor.SetSceneName(RenamedForTitle);       // the title follows on the next frame

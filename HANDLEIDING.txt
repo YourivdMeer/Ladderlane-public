@@ -1,11 +1,11 @@
-FactorySim - korte handleiding (versie 0.1.0-beta.1)
+Ladderlane - korte handleiding (versie 0.1.0-beta.1)
 
-FactorySim is een 3D-fabriek op je eigen pc die je met een PLC-programma bestuurt. Je hebt er geen echte
-hardware voor nodig. Je versie staat in de titelbalk en in het venster Over (menu "Help ▾" rechtsboven, "Over FactorySim").
+Ladderlane is een 3D-fabriek op je eigen pc die je met een PLC-programma bestuurt. Je hebt er geen echte
+hardware voor nodig. Je versie staat in de titelbalk en in het venster Over (menu "Help ▾" rechtsboven, "Over Ladderlane").
 
 
 Starten
-  - Start FactorySim.exe. De eerste keer opent de voorbeeldscene "MVP - sorteren op hoogte" met een
+  - Start Ladderlane.exe. De eerste keer opent de voorbeeldscene "MVP - sorteren op hoogte" met een
     welkomstvenster. Dat venster vind je later terug via het menu "Help ▾" rechtsboven, "Aan de slag".
   - In een minuut een draaiende lijn:
       1. Klik rechtsboven op "PLC: niet verbonden" en dan op "Ingebouwde test-PLC".
@@ -13,15 +13,27 @@ Starten
       3. De dozen komen op de band; de hoge duwt de pusher de zijbaan in.
   - "⏸ Pause" zet alles stil, "⟲ Reset" haalt de dozen weg. Met "+" en "−" gaat de tijd sneller of trager.
   - Het menu "Help ▾" rechtsboven, "Sneltoetsen en muis", toont de sneltoetsen en de muisbediening.
-  - Daarna opent FactorySim de scene van de vorige keer, met dezelfde camera en PLC-instellingen.
+  - Taal: menu "Help ▾" → "Taal" (Nederlands of English). De nieuwe taal geldt na een herstart.
+  - Daarna opent Ladderlane de scene van de vorige keer, met dezelfde camera en PLC-instellingen.
 
 
 Een scène bouwen
   - Klik "✎ Ontwerpen". Links staat de library met onderdelen: klik er een aan en klik op de vloer.
   - Klik op een onderdeel om het te kiezen; slepen verplaatst het, R draait het 90°, Delete haalt het weg.
     Een band die je tegen het eind van een andere sleept, klikt eraan vast.
+  - Bovenin kies je "Raster" (alles springt naar 0,25 m, of een andere maat uit de lijst ernaast) of "Vrij"
+    (een onderdeel komt precies waar de muis is). De toets G wisselt.
   - Rechts staan de eigenschappen van het gekozen onderdeel, zoals de tagnamen en de Modbus-adressen.
+    Bij "Aansluitingen" typ je zelf het adres (en de naam van de PLC-variabele) van een tag; de knop ↺
+    zet hem terug op automatisch. Hetzelfde kan in de I/O-lijst.
+    Kies je een band, dan staan daar ook "Twee richtingen" (een tag om achteruit te lopen) en
+    "Snelheid via PLC" (een getal van 0 tot 100 % voor de snelheid, met een eventuele aanlooptijd).
+    Een magazijnkraan en een robotarm kunnen hun doel als getal krijgen ("Doelvak als getal", "Positie als getal",
+    "Doel als punt" met x, y, z in mm): schrijf dat getal in dezelfde scan als "go", of eerder.
   - "Scène ▾" heeft onder meer Nieuw, Opslaan, Openen… (met de voorbeelden), Exporteren… en Importeren….
+  - "Scène ▾" → "Bedieningspaneel…": zet knoppen, schakelaars, een noodstop, lampen, draaiknoppen en displays
+    in rijen. Elk element is een eigen tag. Tijdens het simuleren staat het paneel onder de werkbalk; met
+    de knop ⧉ rechtsboven in de 3D-weergave maak je het los in een eigen venster.
   - Klik "▶ Simuleren" om de scène te laten draaien. Onderin staan de tabbladen Tags, I/O-lijst, Trace
     en Cijfers. In Tags kun je met de kolom Force een tag vast op 0 of 1 zetten, ook zonder PLC.
 
@@ -30,22 +42,35 @@ Een PLC koppelen
   - Ingebouwde test-PLC: "PLC: niet verbonden" → "Ingebouwde test-PLC". Hij sorteert alleen de
     MVP-scene en is bedoeld om te zien hoe het werkt.
   - Je eigen PLC via Modbus TCP, bijvoorbeeld CODESYS Control Win V3 op deze pc: vul in het PLC-venster
-    host 127.0.0.1, poort 502 en Unit ID 255 (of 0) in en klik "Verbinden". FactorySim is de client,
+    host 127.0.0.1, poort 502 en Unit ID 255 (of 0) in en klik "Verbinden". Ladderlane is de client,
     de PLC de server.
   - Welke coils en registers bij welke tag horen, staat in het tabblad I/O-lijst. "Exporteer CSV" en
     "Exporteer GVL" schrijven de taglijst en een GVL met alle variabelen die je in CODESYS kunt plakken.
   - Verbind nooit met een PLC die echte machines aanstuurt. Modbus TCP heeft geen beveiliging.
 
 
+Zelf programmeren
+  - Je kunt de scène die je bouwde ook programmeren in de app zelf, zonder CODESYS: klik op het
+    toetsenbordicoon rechtsboven in de 3D-weergave ("PLC-programma"). Er opent een venster dat je naar
+    een tweede scherm kunt slepen.
+  - Schrijf het programma in Structured Text. Typ "IO." voor de variabelen van je scène. F7 controleert,
+    F5 laadt het programma en start de simulatie, Shift+F5 stopt de PLC.
+  - Terwijl het draait zie je de waarden bij de code. Dubbelklik in "Live waarden" om een waarde te
+    schrijven of een ingang te forceren.
+  - Het programma wordt naast je scène bewaard (<naam>.fsplc.json) en gaat mee als je de scène opslaat,
+    exporteert of weer opent.
+
 Waar je bestanden staan
   Het venster Over toont de mappen, met een knop "Map openen". Op Windows is dat onder
-  %APPDATA%\Godot\app_userdata\FactorySim\:
+  %APPDATA%\Ladderlane\:
   - scenes\     je eigen scenes
   - autosave\   automatisch opgeslagen kopieën (de nieuwste drie per scene)
   - logs\       het log van de app (godot.log) en na een crash crash-<datum>-<tijd>.txt; stuur die mee
                 als je een fout meldt. Een fout staat ook onderin de statusregel; "Details" opent het log.
   - settings.cfg   wat de app onthoudt (scene, camera, PLC-velden, venster). Weg = eerste start opnieuw.
   Exports (tagmap.csv, iolist.csv, IO.gvl.st, trace.csv, stats.csv) komen in dezelfde map.
+  Had je al een eerdere versie op deze pc, dan kopieert de app je scenes en instellingen bij de eerste
+  start hierheen. De oude map blijft staan.
 
 
 Bekende beperkingen
@@ -55,8 +80,8 @@ Bekende beperkingen
   - De ingebouwde test-PLC sorteert alleen de MVP-scene; voor andere scenes heb je een eigen PLC nodig.
     In een andere scene staat de knop uit.
   - Alleen Windows. De bediening met muis en toetsenbord is nog niet volledig met de hand nagelopen.
-  - FactorySim verstuurt niets naar internet. Modbus en de test-API werken alleen op 127.0.0.1, tenzij je
+  - Ladderlane verstuurt niets naar internet. Modbus en de test-API werken alleen op 127.0.0.1, tenzij je
     zelf een andere computer kiest.
 
-CODESYS is een merk van CODESYS GmbH; FactorySim heeft geen band met CODESYS GmbH.
+CODESYS is een merk van CODESYS GmbH; Ladderlane heeft geen band met CODESYS GmbH.
 De licenties van Godot Engine, .NET en NModbus staan in THIRD-PARTY-NOTICES.txt.

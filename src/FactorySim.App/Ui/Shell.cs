@@ -36,6 +36,13 @@ public partial class Shell : CanvasLayer
     /// <summary>The whole toolbar row; its minimum width must fit the window (plan 35).</summary>
     public HBoxContainer Toolbar { get; private set; } = null!;
 
+    /// <summary>Plan 42: the strip with the operator panel under the toolbar; the fold button and the box for the panel view.</summary>
+    public PanelContainer PanelStrip { get; private set; } = null!;
+
+    public Button PanelStripFold { get; private set; } = null!;
+
+    public VBoxContainer PanelStripContent { get; private set; } = null!;
+
     public VBoxContainer Left { get; private set; } = null!;
 
     public VBoxContainer Right { get; private set; } = null!;
@@ -104,6 +111,22 @@ public partial class Shell : CanvasLayer
         ToolbarRight = Section(toolbar);
         root.AddChild(Panel(toolbar, 8));
 
+        // Plan 42: the operator panel, one row of controls per row, under the toolbar. Hidden without elements.
+        PanelStrip = new PanelContainer { Visible = false };
+        var stripBody = new HBoxContainer();
+        stripBody.AddThemeConstantOverride("separation", 8);
+        PanelStripFold = new Button { Text = "▾", FocusMode = Control.FocusModeEnum.None, SizeFlagsVertical = Control.SizeFlags.ShrinkBegin };
+        stripBody.AddChild(PanelStripFold);
+        PanelStripContent = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        stripBody.AddChild(PanelStripContent);
+        PanelStrip.AddChild(stripBody);
+        PanelStripFold.Pressed += () =>
+        {
+            PanelStripContent.Visible = !PanelStripContent.Visible;
+            PanelStripFold.Text = PanelStripContent.Visible ? "▾" : "▸";
+        };
+        root.AddChild(PanelStrip);
+
         var middle = new HBoxContainer
         {
             SizeFlagsVertical = Control.SizeFlags.ExpandFill,
@@ -157,7 +180,7 @@ public partial class Shell : CanvasLayer
         status.AddChild(StatusClock);
         status.AddChild(StatusScale);
         status.AddChild(StatusMessage);
-        StatusDetails = MakeButton("Details", null, "Open het log van de app");
+        StatusDetails = MakeButton(T("status.details"), null, T("status.details.tooltip"));
         StatusDetails.Name = "StatusDetails";
         StatusDetails.Visible = false;
         status.AddChild(StatusDetails);

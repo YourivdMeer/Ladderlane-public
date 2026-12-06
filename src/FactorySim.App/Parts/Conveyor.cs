@@ -28,6 +28,8 @@ public partial class Conveyor : StaticBody3D
     private float _uvOffset;
     private bool _running;
     private bool _backward;
+    private float _fraction = 1.0f;
+    private ConveyorMotion? _motion;
 
     /// <summary>Belt length along local X, in metres. Must match the model.</summary>
     public float Length { get; set; } = 2.0f;
@@ -64,8 +66,17 @@ public partial class Conveyor : StaticBody3D
     /// <summary>The direction it actually runs: <see cref="Reverse"/> turned round once more by <see cref="Backward"/>.</summary>
     private bool RunsReversed => Reverse != _backward;
 
-    /// <summary>Surface speed in metres per second.</summary>
+    /// <summary>Surface speed in metres per second, at 100 %.</summary>
     public float Speed { get; set; } = 0.6f;
+
+    /// <summary>
+    /// The share of <see cref="Speed"/> the belt runs at now, 0 to 1; 1 for a belt without a speed tag. With a speed tag
+    /// (plan 40) it follows <see cref="Drive"/> through the ramp.
+    /// </summary>
+    public float SpeedFraction => _fraction;
+
+    /// <summary>Seconds for 0 to 100 % and back with a speed tag; 0 follows the number at once (plan 40).</summary>
+    public double RampTime { get; set; }
 
     /// <summary>Name of the model in res://models, without extension.</summary>
     public string ModelName { get; set; } = "conveyor_straight_6m";
@@ -78,6 +89,33 @@ public partial class Conveyor : StaticBody3D
             _running = value;
             ApplySurfaceVelocity();
         }
+    }
+
+    /// <summary>
+    /// Belt with a speed tag (plan 40): the direction and the share of <see cref="Speed"/> the PLC asks for. The belt
+    /// follows it with <see cref="RampTime"/>; <see cref="Running"/> and <see cref="Backward"/> then come from the real speed.
+    /// </summary>
+    public void Drive(ConveyorDirection direction, double fraction)
+    {
+        _motion ??= new ConveyorMotion();
+        _motion.RampTime = RampTime;
+        SetPhysicsProcess(true);
+        if (_motion.Drive(direction, fraction))
+        {
+            ApplyMotion();
+        }
+    }
+
+    /// <summary>Stops a belt with a speed tag at once, without a ramp (a reset of the scene).</summary>
+    public void Halt()
+    {
+        if (_motion is null)
+        {
+            return;
+        }
+
+        _motion.Halt();
+        ApplyMotion();
     }
 
     /// <summary>True for a weighing conveyor: it reports the mass of the items resting on it (<see cref="WeightKg"/>).</summary>
@@ -156,7 +194,16 @@ public partial class Conveyor : StaticBody3D
             _rollers.Add((MeshInstance3D)child);
         }
 
+        SetPhysicsProcess(_motion is not null);
         ApplySurfaceVelocity();
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        if (_motion is not null && _motion.Step(delta))
+        {
+            ApplyMotion();
+        }
     }
 
     public override void _Process(double delta)
@@ -166,15 +213,15 @@ public partial class Conveyor : StaticBody3D
             return;
         }
 
-        float speed = RunsReversed ? -Speed : Speed;
+        float speed = (RunsReversed ? -Speed : Speed) * _fraction;
         if (_beltMaterial is not null)
         {
             // Shift the texture against the UV direction so the stripes travel with the boxes.
-            _uvOffset = Mathf.PosMod(_uvOffset - speed / StripePeriod * (float)delta, 1.0f);
+            _uvOffset = (float)BeltScroll.Advance(_uvOffset, speed, StripePeriod, delta);
             _beltMaterial.Uv1Offset = new Vector3(_uvOffset, 0.0f, 0.0f);
         }
 
-        float angle = -speed / _rollerRadius * (float)delta;
+        float angle = (float)RollerSpin.Angle(speed, _rollerRadius, delta);
         foreach (MeshInstance3D roller in _rollers)
         {
             roller.RotateZ(angle);
@@ -191,6 +238,19 @@ public partial class Conveyor : StaticBody3D
         // Along the surface, in world coordinates: the local X axis tilted up by the slope.
         (double along, double up) = new ConveyorSlope(Length, Rise).Direction(RunsReversed);
         Vector3 direction = GlobalBasis.X.Normalized() * (float)along + GlobalBasis.Y.Normalized() * (float)up;
-        ConstantLinearVelocity = _running ? direction * Speed : Vector3.Zero;
+        ConstantLinearVelocity = _running ? direction * (Speed * _fraction) : Vector3.Zero;
+    }
+
+    private void ApplyMotion()
+    {
+        if (_motion is null)
+        {
+            return;
+        }
+
+        _fraction = (float)_motion.Fraction;
+        _backward = _motion.Backward;
+        _running = _motion.Running;
+        ApplySurfaceVelocity();
     }
 }

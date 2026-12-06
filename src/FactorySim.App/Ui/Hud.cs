@@ -7,6 +7,8 @@ using FactorySim.Core.Scenes;
 using FactorySim.Core.Plc;
 using FactorySim.Core.Plc.TestPlc;
 using FactorySim.Core.Tags;
+using FactorySim.Core.Localization;
+using FactorySim.Core.Settings;
 using Godot;
 
 namespace FactorySim.App.Ui;
@@ -41,6 +43,7 @@ public partial class Hud : Node
 
     private Tree _tagTree = null!;
     private Tree _ioTree = null!;
+    private bool _ioEditable;
     private Button _tagsTab = null!;
     private Button _ioTab = null!;
     private Button _traceTab = null!;
@@ -55,8 +58,17 @@ public partial class Hud : Node
     private string? _itemFilter;
     private Label _stateLabel = null!;
     private ColorRect _runLamp = null!;
+    private Button _startButton = null!;
+    private HBoxContainer _fixedBox = null!;
+    private Button _detachButton = null!;
+    private PanelWindow? _panelWindow;
+    private PanelWindowState? _panelPlace;
+    private bool _wantDetached;
+    private int _fixedIndex;
+    private Button _stopButton = null!;
     private Button _plcButton = null!;
     private PopupPanel _plcPopup = null!;
+    private VBoxContainer _plcColumn = null!;
     private Label _linkLabel = null!;
     private LineEdit _hostEdit = null!;
     private SpinBox _portSpin = null!;
@@ -65,13 +77,16 @@ public partial class Hud : Node
     private ConfirmationDialog _remoteHostDialog = null!;
     private AcceptDialog _helpDialog = null!;
 
+    /// <summary>The window Help ▾ → Sneltoetsen opens, for the self-test (plan 70: it must fit a window of 800 px high).</summary>
+    public AcceptDialog HelpDialog => _helpDialog;
+
     /// <summary>The window Over (plan 28).</summary>
     public AboutDialog About { get; private set; } = null!;
 
-    /// <summary>Plan 30: the welcome window; the button "Aan de slag" opens it.</summary>
+    /// <summary>Plan 30: the welcome window; the button T("help.welcome") opens it.</summary>
     public WelcomeDialog WelcomeWindow { get; private set; } = null!;
 
-    /// <summary>Plan 30: the button "Aan de slag" in the window of "?" that opens the welcome window again (the toolbar is full).</summary>
+    /// <summary>Plan 30: the button T("help.welcome") in the window of "?" that opens the welcome window again (the toolbar is full).</summary>
     public Button WelcomeButton { get; private set; } = null!;
 
     /// <summary>The folders the window Over shows; set by Main.</summary>
@@ -118,22 +133,55 @@ public partial class Hud : Node
     /// <summary>True while the link goes to the built-in test PLC.</summary>
     public required Func<bool> IsTestPlc { get; init; }
 
+    /// <summary>Plan 70: opens the programming window of the built-in PLC, or brings it forward (the PLC is not started by that).</summary>
+    public Action OpenPlcProgram { get; init; } = () => { };
+
+    /// <summary>Plan 70: the button <em>PLC-programma</em> (an icon with a tooltip), for the self-test.</summary>
+    public Button PlcProgramButton { get; private set; } = null!;
+
+    /// <summary>Plan 70: the third row of the PLC window, <em>Eigen programma (ingebouwde PLC)</em>, for the self-test.</summary>
+    public Button PlcProgramRow { get; private set; } = null!;
+
+    /// <summary>The text of the PLC button now, for the self-test.</summary>
+    public string PlcButtonText => _plcButton.Text;
+
+    /// <summary>The line in the PLC window under the buttons, for the self-test.</summary>
+    public string LinkStatusText => _linkLabel.Text;
+
+    /// <summary>Plan 70: true when the PLC window is at least as high as its content (it has three rows now).</summary>
+    public bool PlcPopupFits => PlcPopupHeight() >= (int)Mathf.Ceil(_plcColumn.GetCombinedMinimumSize().Y);
+
     /// <summary>Plan 35: the menu Help ▾ (Aan de slag, sneltoetsen, Over), for the self-test.</summary>
     public MenuButton HelpMenu { get; private set; } = null!;
 
     public const int HelpWelcome = 0, HelpShortcuts = 1, HelpAbout = 2;
 
-    /// <summary>The button "Ingebouwde test-PLC", for the self-test.</summary>
+    /// <summary>The button T("plc.testplc"), for the self-test.</summary>
     public Button TestPlcButton { get; private set; } = null!;
 
     /// <summary>Raised when a row of a scene item is clicked in one of the tag views, with the item id.</summary>
     public event Action<string>? PartClicked;
+
+    /// <summary>Plan 42: the controls of the operator panel of the scene; clicks go here.</summary>
+    public PanelState PanelState { get; private set; } = new(new ScenePanel());
+
+    /// <summary>Plan 42: the view of the operator panel (in the strip under the toolbar), for the self-test.</summary>
+    public PanelView PanelView { get; private set; } = null!;
+
+    /// <summary>Plan 42: true while Start, Stop and the run lamp show in the toolbar.</summary>
+    public bool FixedButtonsVisible => _startButton.Visible && _stopButton.Visible && _runLamp.Visible;
 
     /// <summary>True while the operator holds the Start button.</summary>
     public bool StartPressed { get; private set; }
 
     /// <summary>True while the operator holds the Stop button.</summary>
     public bool StopPressed { get; private set; }
+
+    /// <summary>Plan 64: the Start button of another window (the programming window) is held down or let go.</summary>
+    public void HoldStart(bool pressed) => StartPressed = pressed;
+
+    /// <summary>Plan 64: the Stop button of another window is held down or let go.</summary>
+    public void HoldStop(bool pressed) => StopPressed = pressed;
 
     /// <summary>Counters and frame rate, set by the scene every frame.</summary>
     public string Info
@@ -150,11 +198,54 @@ public partial class Hud : Node
     /// <summary>Rows of the I/O list: (inputs, outputs).</summary>
     public (int Inputs, int Outputs) IoRowCounts { get; private set; }
 
+    /// <summary>Plan 43: true while designing. The cells <i>Adres</i> and <i>PLC-variabele</i> of the I/O list can then be typed in.</summary>
+    public bool IoEditable
+    {
+        get => _ioEditable;
+        set
+        {
+            if (_ioEditable == value)
+            {
+                return;
+            }
+
+            _ioEditable = value;
+            RefreshIo();
+        }
+    }
+
+    /// <summary>A new address was typed in the I/O list: (tag, text). Raised after the event, so the list may be built again.</summary>
+    public event Action<string, string>? IoAddressEdited;
+
+    /// <summary>A new variable name was typed in the I/O list: (tag, text).</summary>
+    public event Action<string, string>? IoVariableEdited;
+
+    /// <summary>The text of a cell of the I/O list for a tag (column 0 is the address, 2 the PLC variable); empty when the tag is not listed. For the self-test.</summary>
+    public string IoCellText(string tag, int column) => _ioRows.TryGetValue(tag, out TreeItem? row) ? row.GetText(column) : string.Empty;
+
+    /// <summary>Whether a cell of the I/O list can be typed in. For the self-test.</summary>
+    public bool IoCellEditable(string tag, int column) => _ioRows.TryGetValue(tag, out TreeItem? row) && row.IsEditable(column);
+
+    /// <summary>The colour of a cell of the I/O list; the accent colour for an own address. For the self-test.</summary>
+    public Color IoCellColor(string tag, int column) => _ioRows.TryGetValue(tag, out TreeItem? row) ? row.GetCustomColor(column) : default;
+
+    /// <summary>Builds the tables again from the tags, e.g. to put a refused cell back.</summary>
+    public void RefreshIo()
+    {
+        if (IsNodeReady())
+        {
+            RebuildTrees();
+        }
+    }
+
     public override void _Ready()
     {
         // The controls must keep working while the simulation is paused.
         ProcessMode = ProcessModeEnum.Always;
 
+        PanelView = new PanelView();
+        _shell.PanelStripContent.AddChild(PanelView);
+        UpdatePanelStrip();
         BuildSimulationTools();
         BuildConnectionTools();
         BuildBottomPanel();
@@ -170,11 +261,13 @@ public partial class Hud : Node
         UpdateLinkStatus();
         UpdateApiStatus();
         UpdateClock();
-        foreach (TagState tag in _tags.Snapshot())
+        IReadOnlyList<TagState> snapshot = _tags.Snapshot();
+        PanelView.Refresh(snapshot);
+        foreach (TagState tag in snapshot)
         {
             bool analog = tag.Kind == TagKind.Int;
             bool on = analog ? tag.EffectiveNumber != 0 : tag.EffectiveValue;
-            string text = (analog ? AnalogText.Format(tag.EffectiveNumber, tag.Scale, tag.Unit) : on ? "● aan" : "○ uit")
+            string text = (analog ? AnalogText.Format(tag.EffectiveNumber, tag.Scale, tag.Unit) : on ? T("tag.on") : T("tag.off"))
                 + (tag.Forced ? "  (force)" : string.Empty);
             Color colour = tag.Forced ? Shell.Warn : on ? Shell.Good : OffColor;
             if (_tagRows.TryGetValue(tag.Name, out TreeItem? row))
@@ -197,6 +290,158 @@ public partial class Hud : Node
     }
 
     /// <summary>Shows the tags of another scene: rebuilds both tag views.</summary>
+    /// <summary>Plan 42: shows Start, Stop and the run lamp only in a scene that has the three fixed tags.</summary>
+    public void SetFixedPanel(bool fixedTags)
+    {
+        _startButton.Visible = fixedTags;
+        _stopButton.Visible = fixedTags;
+        _runLamp.Visible = fixedTags;
+        if (!fixedTags)
+        {
+            StartPressed = false;
+            StopPressed = false;
+        }
+
+        UpdatePanelWindow();
+    }
+
+    /// <summary>Plan 42: the button ⧉ (detach the panel, or put it back), for the self-test.</summary>
+    public Button DetachButton => _detachButton;
+
+    /// <summary>Plan 42: true while the panel is in a window of its own.</summary>
+    public bool PanelDetached => _panelWindow is not null;
+
+    /// <summary>Plan 42: the window of the detached panel, or null.</summary>
+    public PanelWindow? PanelWindowNode => _panelWindow;
+
+    private bool PanelHasContent => _startButton.Visible || PanelView.RowCount > 0;
+
+    /// <summary>Plan 42: the panel is shown in the toolbar and the strip, or in its own window.</summary>
+    public void TogglePanelWindow()
+    {
+        if (_panelWindow is null)
+        {
+            DetachPanel();
+        }
+        else
+        {
+            AttachPanel();
+        }
+    }
+
+    /// <summary>Plan 42: moves the fixed buttons and the rows into a window of their own, at a saved place when there is one.</summary>
+    public void DetachPanel()
+    {
+        if (_panelWindow is not null || !PanelHasContent)
+        {
+            return;
+        }
+
+        var window = new PanelWindow { Title = PanelWindowTitle() };
+        AddChild(window);
+        _panelWindow = window;
+        _fixedIndex = _fixedBox.GetIndex();
+        _fixedBox.Reparent(window.FixedHost, false);
+        PanelView.Reparent(window.ViewHost, false);
+        window.CloseRequested += AttachPanel;
+        if (_panelPlace is { } place && DisplayServer.GetName() != "headless")
+        {
+            var screens = new List<PixelRect>();
+            for (int i = 0; i < DisplayServer.GetScreenCount(); i++)
+            {
+                Vector2I at = DisplayServer.ScreenGetPosition(i);
+                Vector2I size = DisplayServer.ScreenGetSize(i);
+                screens.Add(new PixelRect(at.X, at.Y, size.X, size.Y));
+            }
+
+            int current = DisplayServer.WindowGetCurrentScreen();
+            Vector2I mainAt = DisplayServer.ScreenGetPosition(current);
+            Vector2I mainSize = DisplayServer.ScreenGetSize(current);
+            PixelRect fit = WindowPlacement.Fit(new PixelRect(place.X, place.Y, place.Width, place.Height), screens,
+                new PixelRect(mainAt.X, mainAt.Y, mainSize.X, mainSize.Y));
+            window.Popup(new Rect2I(fit.X, fit.Y, fit.Width, fit.Height));
+        }
+        else
+        {
+            window.PopupCentered();
+        }
+
+        _shell.PanelStrip.Visible = false;
+        _detachButton.TooltipText = T("panel.attach");
+    }
+
+    /// <summary>Plan 42: puts the panel back in the toolbar and the strip, and remembers where the window was.</summary>
+    public void AttachPanel()
+    {
+        if (_panelWindow is null)
+        {
+            return;
+        }
+
+        PanelWindow window = _panelWindow;
+        _panelPlace = window.Capture(detached: false);
+        _panelWindow = null;
+        Node home = _shell.ToolbarSim;
+        _fixedBox.Reparent(home, false);
+        home.MoveChild(_fixedBox, Math.Min(_fixedIndex, home.GetChildCount() - 1));
+        PanelView.Reparent(_shell.PanelStripContent, false);
+        window.QueueFree();
+        _detachButton.TooltipText = T("panel.detach");
+        UpdatePanelStrip();
+    }
+
+    /// <summary>Plan 42: the place of the panel window for the settings; null when it never was detached.</summary>
+    public PanelWindowState? CapturePanelWindow() => _panelWindow is { } window ? window.Capture(detached: true) : _panelPlace;
+
+    /// <summary>Plan 42: takes the saved panel window; it opens as soon as the scene has something to show.</summary>
+    public void RestorePanelWindow(PanelWindowState? state)
+    {
+        _panelPlace = state;
+        _wantDetached = state is { Detached: true };
+        UpdatePanelWindow();
+    }
+
+    private string PanelWindowTitle() => T("panel.window.title", SceneName());
+
+    private void UpdatePanelWindow()
+    {
+        if (_detachButton is null)
+        {
+            return;
+        }
+
+        bool content = PanelHasContent;
+        _detachButton.Visible = content;
+        if (!content && _panelWindow is not null)
+        {
+            AttachPanel();
+        }
+        else if (content && _wantDetached && _panelWindow is null)
+        {
+            _wantDetached = false;
+            DetachPanel();
+        }
+
+        if (_panelWindow is not null)
+        {
+            _panelWindow.Title = PanelWindowTitle();
+        }
+    }
+
+    /// <summary>Plan 42: shows the operator panel of a scene in the strip under the toolbar (not for a scene without elements).</summary>
+    public void SetPanel(ScenePanel panel)
+    {
+        PanelState = new PanelState(panel);
+        PanelView.Rebuild(panel, PanelState);
+        UpdatePanelStrip();
+        UpdatePanelWindow();
+    }
+
+    /// <summary>Plan 42: a reset puts the controls of the panel back: buttons released, switches off, knobs on their start value.</summary>
+    public void ResetPanel() => PanelState.Reset();
+
+    private void UpdatePanelStrip() => _shell.PanelStrip.Visible = PanelView.RowCount > 0 && _panelWindow is null;
+
     public void SetTags(TagMap map, TagStore tags, IReadOnlyList<IoPoint> points)
     {
         _map = map;
@@ -224,7 +469,7 @@ public partial class Hud : Node
         TestPlcFit fit = TestPlcFit.Check(_map.Entries);
         TestPlcButton.Disabled = !fit.Fits;
         TestPlcButton.TooltipText = fit.Fits
-            ? "Start de test-PLC in de app en verbind ermee: sorteren op hoogte voor de MVP-scène, zonder Python of CODESYS"
+            ? T("plc.testplc.tooltip")
             : fit.Reason;
     }
 
@@ -322,6 +567,9 @@ public partial class Hud : Node
         SetForce(tagName, _forces.GetValueOrDefault(tagName) == 0 ? 2 : 0);
     }
 
+    /// <summary>What the force selector of a tag says now: 0 not forced, 1 forced off, 2 forced on (an Int tag: 1 when forced); for the self-test.</summary>
+    public int ForceSelection(string tagName) => _forces.GetValueOrDefault(tagName);
+
     /// <summary>Forces a bool tag: 0 releases it, 1 forces it off, 2 forces it on. For an Int tag 1 and 2 force 0 and 1.</summary>
     public void SetForce(string tagName, int selection)
     {
@@ -415,42 +663,51 @@ public partial class Hud : Node
     {
         HBoxContainer bar = _shell.ToolbarSim;
         bar.AddChild(new VSeparator());
-        bar.AddChild(Shell.MakeButton("▶ Run", _sim.Run, "Simulatie starten"));
-        bar.AddChild(Shell.MakeButton("⏸ Pause", _sim.Pause, "Simulatie pauzeren"));
-        bar.AddChild(Shell.MakeButton("⟲ Reset", _sim.Reset, "Dozen weg, alles terug in de beginstand"));
-        _stateLabel = new Label();      // plan 35: as wide as "gepauzeerd", see FixWidth
+        bar.AddChild(Shell.MakeButton("▶ Run", _sim.Run, T("toolbar.run.tooltip")));
+        bar.AddChild(Shell.MakeButton("⏸ Pause", _sim.Pause, T("toolbar.pause.tooltip")));
+        bar.AddChild(Shell.MakeButton("⟲ Reset", _sim.Reset, T("toolbar.reset.tooltip")));
+        _stateLabel = new Label();      // plan 35: as wide as T("sim.paused"), see FixWidth
         bar.AddChild(_stateLabel);
-        FixWidth(_stateLabel, "draait", "gepauzeerd", "gestopt");
-        bar.AddChild(Shell.MakeButton("«", _sim.Slower, "Trager (−)"));
+        FixWidth(_stateLabel, T("sim.running"), T("sim.paused"), T("sim.stopped"));
+        bar.AddChild(Shell.MakeButton("«", _sim.Slower, T("toolbar.slower.tooltip")));
         _scaleLabel = new Label { CustomMinimumSize = new Vector2(44.0f, 0.0f), HorizontalAlignment = HorizontalAlignment.Center };
         bar.AddChild(_scaleLabel);
-        bar.AddChild(Shell.MakeButton("»", _sim.Faster, "Sneller (+)"));
-        _stepButton = Shell.MakeButton("Stap", _sim.Step, "Eén tick (1/120 s) vooruit; alleen in pauze (.)");
+        bar.AddChild(Shell.MakeButton("»", _sim.Faster, T("toolbar.faster.tooltip")));
+        _stepButton = Shell.MakeButton(T("toolbar.step"), _sim.Step, T("toolbar.step.tooltip"));
         bar.AddChild(_stepButton);
         bar.AddChild(new VSeparator());
 
-        Button start = Shell.MakeButton("Start", null, "Startknop van de installatie (tag Start button)");
+        Button start = Shell.MakeButton("Start", null, T("toolbar.start.tooltip"));
         start.ButtonDown += () => StartPressed = true;
         start.ButtonUp += () => StartPressed = false;
-        bar.AddChild(start);
+        _fixedBox = new HBoxContainer();
+        _fixedBox.AddThemeConstantOverride("separation", 6);
+        _fixedBox.AddChild(start);
+        _startButton = start;
 
-        Button stop = Shell.MakeButton("Stop", null, "Stopknop van de installatie (tag Stop button)");
+        Button stop = Shell.MakeButton("Stop", null, T("toolbar.stop.tooltip"));
         stop.ButtonDown += () => StopPressed = true;
         stop.ButtonUp += () => StopPressed = false;
-        bar.AddChild(stop);
+        _fixedBox.AddChild(stop);
+        _stopButton = stop;
 
         _runLamp = new ColorRect
         {
             CustomMinimumSize = new Vector2(18.0f, 18.0f),
             SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-            TooltipText = "In bedrijf (tag Run lamp)",
+            TooltipText = T("toolbar.runlamp.tooltip"),
             Color = DarkLamp,
         };
-        bar.AddChild(_runLamp);
+        _fixedBox.AddChild(_runLamp);
+        bar.AddChild(_fixedBox);
+        _detachButton = Shell.MakeButton("⧉", TogglePanelWindow, T("panel.detach"));
+        _detachButton.Visible = false;
+        // In the corner of the 3D view, not in the toolbar: there is no room left for it at 1280 px (plan 35).
+        _shell.ViewButtons.AddChild(_detachButton);
         bar.AddChild(new VSeparator());
 
         // Mutes every siren in the scene; they keep flashing.
-        Button mute = Shell.MakeButton("Geluid uit", null, "Alle sirenes stil; het knipperen blijft");
+        Button mute = Shell.MakeButton(T("toolbar.mute"), null, T("toolbar.mute.tooltip"));
         mute.ToggleMode = true;
         mute.Toggled += pressed => FactorySim.App.Parts.Siren.Muted = pressed;
         bar.AddChild(mute);
@@ -458,40 +715,56 @@ public partial class Hud : Node
 
     private void BuildConnectionTools()
     {
-        _plcButton = Shell.MakeButton("PLC: niet verbonden", TogglePlcPopup, "Verbinding met de PLC (Modbus TCP)");
+        _plcButton = Shell.MakeButton(T("plc.disconnected"), TogglePlcPopup, T("plc.button.tooltip"));
         _shell.ToolbarRight.AddChild(_plcButton);
-        FixWidth(_plcButton, "PLC: niet verbonden", "PLC: verbonden", "PLC: test-PLC", "PLC: geen verbinding");
+        FixWidth(_plcButton, T("plc.disconnected"), T("plc.connected"), T("plc.testplc.state"), T("plc.noconnection"), T("plc.embedded.state"));
+
+        // Plan 70: one icon next to the PLC button; the text is the tooltip. Where the toolbar is full (1280 px) it sits next to the
+        // button that detaches the panel, in the corner of the 3D view.
+        PlcProgramButton = Shell.MakeButton(ProgramIcon, () => OpenPlcProgram(), T("plc.program.tooltip"));
+        PlcProgramButton.Name = "PlcProgramButton";
+        _shell.ViewButtons.AddChild(PlcProgramButton);
 
         // Plan 35: one menu instead of the buttons "?" and "Over", so the toolbar fits from 1280 px.
-        HelpMenu = new MenuButton { Text = "Help ▾", Flat = false, FocusMode = Control.FocusModeEnum.None, TooltipText = "Aan de slag, sneltoetsen en Over" };
+        HelpMenu = new MenuButton { Text = "Help ▾", Flat = false, FocusMode = Control.FocusModeEnum.None, TooltipText = T("help.menu.tooltip") };
         PopupMenu help = HelpMenu.GetPopup();
-        help.AddItem("Aan de slag", HelpWelcome);
-        help.AddItem("Sneltoetsen en muis", HelpShortcuts);
-        help.AddItem("Over FactorySim", HelpAbout);
+        help.AddItem(T("help.welcome"), HelpWelcome);
+        help.AddItem(T("help.shortcuts"), HelpShortcuts);
+        help.AddItem(T("help.about"), HelpAbout);
         help.IdPressed += OnHelpItem;
+        BuildLanguageMenu(help);
         _shell.ToolbarRight.AddChild(HelpMenu);
 
         _plcPopup = new PopupPanel();
         var column = new VBoxContainer { CustomMinimumSize = new Vector2(420.0f, 0.0f) };
-        column.AddChild(Shell.Heading("PLC-verbinding (Modbus TCP)"));
+        column.AddChild(Shell.Heading(T("plc.heading")));
         var row = new HBoxContainer();
         _hostEdit = new LineEdit { Text = "127.0.0.1", CustomMinimumSize = new Vector2(130.0f, 0.0f), TooltipText = "Host" };
         row.AddChild(_hostEdit);
-        _portSpin = new SpinBox { MinValue = 1, MaxValue = 65535, Value = 502, TooltipText = "Poort (CODESYS: 502, fake-PLC: 5020)" };
+        _portSpin = new SpinBox { MinValue = 1, MaxValue = 65535, Value = 502, TooltipText = T("plc.port.tooltip") };
         row.AddChild(_portSpin);
         row.AddChild(new Label { Text = "Unit" });
-        _unitSpin = new SpinBox { MinValue = 0, MaxValue = 255, Value = 255, TooltipText = "Unit ID (CODESYS SP16+: 0 of 255)" };
+        _unitSpin = new SpinBox { MinValue = 0, MaxValue = 255, Value = 255, TooltipText = T("plc.unit.tooltip") };
         row.AddChild(_unitSpin);
-        _connectButton = Shell.MakeButton("Verbinden", OnConnectPressed);
+        _connectButton = Shell.MakeButton(T("plc.connect"), OnConnectPressed);
         row.AddChild(_connectButton);
         column.AddChild(row);
         var testRow = new HBoxContainer();
-        TestPlcButton = Shell.MakeButton("Ingebouwde test-PLC", StartTestPlc,
-            "Start de test-PLC in de app en verbind ermee: sorteren op hoogte voor de MVP-scène, zonder Python of CODESYS");
+        TestPlcButton = Shell.MakeButton(T("plc.testplc"), StartTestPlc,
+            T("plc.testplc.tooltip"));
         testRow.AddChild(TestPlcButton);
         UpdateTestPlcButton();
-        testRow.AddChild(new Label { Text = "sorteert de MVP-scène; geen Python nodig", Modulate = OffColor });
+        testRow.AddChild(new Label { Text = T("plc.testplc.note"), Modulate = OffColor });
         column.AddChild(testRow);
+        var programRow = new HBoxContainer();
+        PlcProgramRow = Shell.MakeButton(T("plc.program.row"), () =>
+        {
+            _plcPopup.Hide();
+            OpenPlcProgram();
+        }, T("plc.program.row.tooltip"));
+        programRow.AddChild(PlcProgramRow);
+        programRow.AddChild(new Label { Text = T("plc.program.note"), Modulate = OffColor });
+        column.AddChild(programRow);
         _linkLabel = new Label
         {
             Modulate = OffColor,
@@ -500,55 +773,35 @@ public partial class Hud : Node
         };
         column.AddChild(_linkLabel);
         BuildApiTools(column);
+        _plcColumn = column;
         _plcPopup.AddChild(column);
         AddChild(_plcPopup);
 
         _remoteHostDialog = new ConfirmationDialog
         {
-            Title = "Verbinden met een andere computer?",
-            DialogText = "Modbus TCP heeft geen authenticatie of versleuteling.\n"
-                + "Deze app is bedoeld voor een SoftPLC op deze pc.\n"
-                + "Verbind nooit met een PLC die echte machines aanstuurt.\n\nToch verbinden?",
-            OkButtonText = "Toch verbinden",
-            CancelButtonText = "Annuleren",
+            Title = T("plc.remote.title"),
+            DialogText = T("plc.remote.text"),
+            OkButtonText = T("plc.remote.ok"),
+            CancelButtonText = T("common.cancel"),
         };
         _remoteHostDialog.Confirmed += ConnectWithCurrentSettings;
         AddChild(_remoteHostDialog);
 
         _helpDialog = new AcceptDialog
         {
-            Title = "Sneltoetsen en muis",
-            OkButtonText = "Sluiten",
-            DialogText =
-                "Beeld\n"
-                + "  Rechtermuisknop slepen      draaien\n"
-                + "  Muiswiel                    zoomen\n"
-                + "  F                           focus op de selectie\n"
-                + "  Home                        hele scène in beeld\n\n"
-                + "Ontwerpen\n"
-                + "  Klik in de library          onderdeel kiezen, klik op de vloer om te plaatsen\n"
-                + "  Klik op een onderdeel       selecteren; slepen verplaatst\n"
-                + "  Band of bocht slepen        klikt vast aan het eind van een andere (groene stip)\n"
-                + "  Alt+slepen                  slepen zonder vastklikken\n"
-                + "  Shift+klik                  onderdeel toevoegen aan of weghalen uit de selectie\n"
-                + "  Shift+slepen in lege ruimte kader trekken en alles erin selecteren\n"
-                + "  Ctrl+A                      alles selecteren\n"
-                + "  R                           90° draaien (een groep om zijn midden)\n"
-                + "  Delete                      verwijderen\n"
-                + "  Ctrl+Z / Ctrl+Y             ongedaan maken / opnieuw\n"
-                + "  Ctrl+C / Ctrl+V             kopiëren / plakken bij de muis\n"
-                + "  Ctrl+D                      dupliceren\n"
-                + "  Esc                         plaatsen stoppen, selectie opheffen\n\n"
-                + "Simuleren\n"
-                + "  Klik op een knop in beeld   bedienen (ingedrukt houden waar nodig)\n"
-                + "  Force in de tag-tabel       een tag vast op 0 of 1 zetten\n"
-                + "  + / −                       sneller / trager (×0,25 tot ×4)\n"
-                + "  .                           één tick vooruit (in pauze)",
+            Title = T("help.shortcuts"),
+            OkButtonText = T("common.close"),
         };
+        // Plan 70: the text grew with the programming window, so it scrolls instead of making the window taller than a window of 800 px.
+        var shortcutsText = new Label { Text = T("help.shortcuts.text") };
+        var shortcutsScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        shortcutsScroll.AddChild(shortcutsText);
+        shortcutsScroll.CustomMinimumSize = new Vector2(Mathf.Ceil(shortcutsText.GetCombinedMinimumSize().X) + 28.0f, 480.0f);
+        _helpDialog.AddChild(shortcutsScroll);
         AddChild(_helpDialog);
-        WelcomeButton = _helpDialog.AddButton("Aan de slag", right: false, "welcome");
+        WelcomeButton = _helpDialog.AddButton(T("help.welcome"), right: false, "welcome");
         WelcomeButton.Name = "WelcomeButton";
-        WelcomeButton.TooltipText = "De drie stappen naar een draaiende sorteerlijn";
+        WelcomeButton.TooltipText = T("help.welcome.tooltip");
         _helpDialog.CustomAction += action =>
         {
             if (action == "welcome")
@@ -574,8 +827,13 @@ public partial class Hud : Node
         }
 
         Vector2 corner = _plcButton.GetGlobalRect().End;
-        _plcPopup.Popup(new Rect2I((int)corner.X - 440, (int)corner.Y + 6, 440, 270));
+        _plcPopup.Popup(new Rect2I((int)corner.X - 440, (int)corner.Y + 6, 440, PlcPopupHeight()));
     }
+
+    /// <summary>The height of the PLC window: 270 px, or more when the rows need it.</summary>
+    private int PlcPopupHeight() => Math.Max(270, (int)Mathf.Ceil(_plcColumn.GetCombinedMinimumSize().Y) + 24);
+
+    private const string ProgramIcon = "⌨";
 
     private void OnConnectPressed()
     {
@@ -605,6 +863,58 @@ public partial class Hud : Node
         });
     }
 
+    /// <summary>Plan 36: the languages found in lang/; the app sets it.</summary>
+    public Func<IReadOnlyList<LanguageFile>> Languages { get; init; } = () => Array.Empty<LanguageFile>();
+
+    /// <summary>Plan 36: the language the next start uses.</summary>
+    public Func<string> ChosenLanguage { get; init; } = () => Strings.Current.Active;
+
+    /// <summary>Plan 36: remembers a language and returns the message to show.</summary>
+    public Func<string, string> ChooseLanguage { get; init; } = _ => string.Empty;
+
+    /// <summary>Plan 36: the submenu Taal of Help ▾, for the self-test.</summary>
+    public PopupMenu LanguageMenu { get; private set; } = null!;
+
+    private AcceptDialog _languageDialog = null!;
+
+    private void BuildLanguageMenu(PopupMenu help)
+    {
+        LanguageMenu = new PopupMenu { Name = "LanguageMenu" };
+        IReadOnlyList<LanguageFile> languages = Languages();
+        for (int i = 0; i < languages.Count; i++)
+        {
+            LanguageMenu.AddRadioCheckItem(languages[i].Name, i);
+            LanguageMenu.SetItemMetadata(i, languages[i].Code);
+        }
+
+        LanguageMenu.AboutToPopup += MarkChosenLanguage;
+        LanguageMenu.IdPressed += id => PickLanguage((string)LanguageMenu.GetItemMetadata(LanguageMenu.GetItemIndex((int)id)));
+        help.AddSubmenuNodeItem(T("language.menu"), LanguageMenu);
+        MarkChosenLanguage();
+
+        _languageDialog = new AcceptDialog { Title = T("language.title"), OkButtonText = T("common.close") };
+        AddChild(_languageDialog);
+    }
+
+    private void MarkChosenLanguage()
+    {
+        string chosen = ChosenLanguage();
+        for (int i = 0; i < LanguageMenu.ItemCount; i++)
+        {
+            LanguageMenu.SetItemChecked(i, (string)LanguageMenu.GetItemMetadata(i) == chosen);
+        }
+    }
+
+    /// <summary>Plan 36: picks a language (the self-test calls it); it applies after a restart.</summary>
+    public string PickLanguage(string code)
+    {
+        string message = ChooseLanguage(code);
+        MarkChosenLanguage();
+        _languageDialog.DialogText = message;
+        _languageDialog.PopupCentered();
+        return message;
+    }
+
     /// <summary>What an item of Help ▾ does; the self-test calls it with the id.</summary>
     public void OnHelpItem(long id)
     {
@@ -624,7 +934,7 @@ public partial class Hud : Node
 
     /// <summary>
     /// Plan 35: a control whose text changes gets the width of its widest text, so the toolbar does not grow
-    /// (and push the side panels out) when, say, "PLC: geen verbinding" appears.
+    /// (and push the side panels out) when, say, T("plc.noconnection") appears.
     /// </summary>
     private static void FixWidth(Control control, params string[] texts)
     {
@@ -655,32 +965,43 @@ public partial class Hud : Node
     private void UpdateLinkStatus()
     {
         IPlcLink? link = GetLink();
-        _connectButton.Text = link is null ? "Verbinden" : "Verbreken";
+        _connectButton.Text = link is null ? T("plc.connect") : T("plc.disconnect");
         if (link is null)
         {
-            _plcButton.Text = "PLC: niet verbonden";
+            _plcButton.Text = T("plc.disconnected");
             _plcButton.Modulate = Colors.White;
-            _linkLabel.Text = "Niet verbonden — actuatoren alleen via force.";
+            _linkLabel.Text = T("plc.state.disconnected");
             _linkLabel.Modulate = OffColor;
             return;
         }
 
         LinkStatistics stats = link.Statistics;
+        if (link is EmbeddedPlcLink own)
+        {
+            // Plan 70: the own program, no exchange with a port: the scans and the time of a scan.
+            bool fault = own.Program.IsFaulted;
+            _plcButton.Text = T("plc.embedded.state");
+            _plcButton.Modulate = fault ? Shell.Warn : Shell.Good;
+            _linkLabel.Text = T("plc.state.embedded", fault ? "FOUT" : own.Status == LinkStatus.Connected ? "RUN" : "STOP", stats.Exchanges, stats.AverageExchangeMs);
+            _linkLabel.Modulate = fault ? Shell.Warn : Shell.Good;
+            return;
+        }
+
         bool test = IsTestPlc();
         if (link.Status == LinkStatus.Connected)
         {
-            _plcButton.Text = test ? "PLC: test-PLC" : "PLC: verbonden";
+            _plcButton.Text = test ? T("plc.testplc.state") : T("plc.connected");
             _plcButton.Modulate = Shell.Good;
-            _linkLabel.Text = (test ? "Verbonden met de ingebouwde test-PLC (sorteren, MVP-scène)" : "Verbonden")
-                + $" · uitwisseling {stats.AverageExchangeMs:0.00} ms gem., {stats.MaxExchangeMs:0.0} ms max"
-                + $" · {stats.Exchanges} uitwisselingen · {stats.Errors} fouten · {stats.Reconnects} herverbonden";
+            _linkLabel.Text = (test ? T("plc.state.testplc") : T("plc.state.connected"))
+                + T("plc.state.stats", stats.AverageExchangeMs, stats.MaxExchangeMs)
+                + T("plc.state.counts", stats.Exchanges, stats.Errors, stats.Reconnects);
             _linkLabel.Modulate = Shell.Good;
         }
         else
         {
-            _plcButton.Text = "PLC: geen verbinding";
+            _plcButton.Text = T("plc.noconnection");
             _plcButton.Modulate = Shell.Warn;
-            _linkLabel.Text = $"Geen verbinding, opnieuw proberen… ({stats.Errors} fouten) {stats.LastError}";
+            _linkLabel.Text = T("plc.state.retrying", stats.Errors, stats.LastError);
             _linkLabel.Modulate = Shell.Warn;
         }
     }
@@ -689,12 +1010,12 @@ public partial class Hud : Node
     {
         _stateLabel.Text = _sim.State switch
         {
-            SimState.Running => "draait",
-            SimState.Paused => "gepauzeerd",
-            _ => "gestopt",
+            SimState.Running => T("sim.running"),
+            SimState.Paused => T("sim.paused"),
+            _ => T("sim.stopped"),
         };
         _stateLabel.Modulate = _sim.IsRunning ? Shell.Good : OffColor;
-        _shell.StatusLeft.Text = "Simulatie " + _stateLabel.Text;
+        _shell.StatusLeft.Text = T("status.simulation", _stateLabel.Text);
         _shell.StatusLeft.Modulate = _stateLabel.Modulate;
         _scaleLabel.Text = SimController.ScaleLabel(_sim.TimeScale);
         _scaleLabel.Modulate = _sim.TimeScale == 1.0 ? Colors.White : Shell.Warn;
@@ -703,7 +1024,7 @@ public partial class Hud : Node
 
     private void UpdateClock()
     {
-        _shell.StatusClock.Text = "t = " + _sim.SimTime.ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("nl-NL")) + " s";
+        _shell.StatusClock.Text = "t = " + _sim.SimTime.ToString("0.0", Strings.Current.Culture) + " s";
         if (_sim.TimeScale == 1.0)
         {
             _shell.StatusScale.Text = string.Empty;
@@ -719,7 +1040,7 @@ public partial class Hud : Node
     private void BuildBottomPanel()
     {
         HBoxContainer header = _shell.BottomHeader;
-        _collapse = Shell.MakeButton("▾", null, "Paneel in- of uitklappen");
+        _collapse = Shell.MakeButton("▾", null, T("panel.collapse.tooltip"));
         _collapse.Pressed += () =>
         {
             _shell.BottomCollapsed = !_shell.BottomCollapsed;
@@ -727,13 +1048,13 @@ public partial class Hud : Node
         };
         header.AddChild(_collapse);
 
-        _tagsTab = Shell.MakeButton("Tags", () => ShowIoList(false), "Alle tags per onderdeel, met waarde en force");
-        _ioTab = Shell.MakeButton("I/O-lijst", () => ShowIoList(true), "Ingangen en uitgangen van de PLC en waar ze op zijn aangesloten");
+        _tagsTab = Shell.MakeButton("Tags", () => ShowIoList(false), T("tab.tags.tooltip"));
+        _ioTab = Shell.MakeButton(T("tab.io"), () => ShowIoList(true), T("tab.io.tooltip"));
         _tagsTab.ToggleMode = true;
-        _traceTab = Shell.MakeButton("Trace", ShowTrace, "Tijdlijn van de tags, zoals een logic analyzer");
+        _traceTab = Shell.MakeButton("Trace", ShowTrace, T("tab.trace.tooltip"));
         _ioTab.ToggleMode = true;
         _traceTab.ToggleMode = true;
-        _statsTab = Shell.MakeButton("Cijfers", ShowStats, "Productiecijfers: doorvoer, doorlooptijd en aan-tijd, in simulatietijd");
+        _statsTab = Shell.MakeButton(T("tab.stats"), ShowStats, T("tab.stats.tooltip"));
         _statsTab.ToggleMode = true;
         _tagsTab.ButtonPressed = true;
         header.AddChild(_tagsTab);
@@ -742,8 +1063,8 @@ public partial class Hud : Node
         header.AddChild(_statsTab);
         header.AddChild(new VSeparator());
 
-        _filter = new OptionButton { FocusMode = Control.FocusModeEnum.None, TooltipText = "Welke tags tonen" };
-        foreach (string name in new[] { "Alle", "Sensoren", "Actuatoren", "Geforceerd", "Analoog" })
+        _filter = new OptionButton { FocusMode = Control.FocusModeEnum.None, TooltipText = T("tags.filter.tooltip") };
+        foreach (string name in new[] { T("tags.filter.all"), T("tags.filter.sensors"), T("tags.filter.actuators"), T("tags.filter.forced"), T("tags.filter.analog") })
         {
             _filter.AddItem(name);
         }
@@ -753,14 +1074,14 @@ public partial class Hud : Node
 
         _search = new LineEdit
         {
-            PlaceholderText = "Zoek op naam, onderdeel, variabele of adres",
+            PlaceholderText = T("tags.search.placeholder"),
             CustomMinimumSize = new Vector2(330.0f, 0.0f),
             ClearButtonEnabled = true,
         };
         _search.TextChanged += _ => RebuildTrees();
         header.AddChild(_search);
 
-        _itemFilterButton = Shell.MakeButton(string.Empty, () => ShowOnly(null), "Toont weer alle tags");
+        _itemFilterButton = Shell.MakeButton(string.Empty, () => ShowOnly(null), T("tags.showall.tooltip"));
         _itemFilterButton.Visible = false;
         header.AddChild(_itemFilterButton);
 
@@ -775,18 +1096,19 @@ public partial class Hud : Node
             MouseFilter = Control.MouseFilterEnum.Pass,
         };
         header.AddChild(_exportStatus);
-        header.AddChild(Shell.MakeButton("Exporteer CSV", ExportCsv, "Schrijft de tag-mapping en de I/O-lijst als CSV-bestand"));
-        header.AddChild(Shell.MakeButton("Exporteer GVL", () => ExportGvl(), "Schrijft de I/O-lijst als Global Variable List (ST) voor CODESYS"));
+        header.AddChild(Shell.MakeButton(T("tags.export.csv"), ExportCsv, T("tags.export.csv.tooltip")));
+        header.AddChild(Shell.MakeButton(T("tags.export.gvl"), () => ExportGvl(), T("tags.export.gvl.tooltip")));
 
-        _tagTree = MakeTree(new[] { "Tag", "Richting", "Modbus", "PLC-variabele", "Waarde", "Force" },
+        _tagTree = MakeTree(new[] { "Tag", T("col.direction"), "Modbus", T("col.plcvar"), T("col.value"), "Force" },
             new[] { 260, 90, 140, 260, 130, 80 });
         _tagTree.ItemEdited += OnForceEdited;
         _tagTree.ItemSelected += () => OnRowSelected(_tagTree);
         _shell.BottomBody.AddChild(_tagTree);
 
-        _ioTree = MakeTree(new[] { "Adres", "Modbus", "PLC-variabele", "Aangesloten op", "Signaal", "Waarde" },
+        _ioTree = MakeTree(new[] { T("col.address"), "Modbus", T("col.plcvar"), T("col.connected"), T("col.signal"), T("col.value") },
             new[] { 150, 150, 260, 280, 150, 130 });
         _ioTree.ItemSelected += () => OnRowSelected(_ioTree);
+        _ioTree.ItemEdited += OnIoEdited;
         _ioTree.Visible = false;
         _shell.BottomBody.AddChild(_ioTree);
 
@@ -833,7 +1155,7 @@ public partial class Hud : Node
             .ToArray();
         string? filteredPart = _itemFilter is null ? null : _points.FirstOrDefault(point => point.ItemId == _itemFilter)?.Part;
         _itemFilterButton.Visible = filteredPart is not null;
-        _itemFilterButton.Text = filteredPart is null ? string.Empty : $"Alleen: {filteredPart}  ✕";
+        _itemFilterButton.Text = filteredPart is null ? string.Empty : T("tags.onlypart", filteredPart);
 
         // Tag table: one group per part, in scene order.
         _tagTree.Clear();
@@ -846,9 +1168,9 @@ public partial class Hud : Node
             groups.Add(first.Part);
             TreeItem head = _tagTree.CreateItem(root);
             head.SetText(ColName, first.Part);
-            head.SetText(2, group.Count() == 1 ? "1 tag" : $"{group.Count()} tags");
+            head.SetText(2, group.Count() == 1 ? T("tags.one") : T("tags.many", group.Count()));
             head.SetCustomColor(2, OffColor);
-            head.SetText(3, first.AssetName ?? "knoppen en status van de simulator");
+            head.SetText(3, first.AssetName ?? T("tags.simgroup"));
             head.SetCustomColor(3, OffColor);
             head.SetMetadata(ColName, first.ItemId ?? string.Empty);
             head.SetSelectable(ColForce, false);
@@ -859,13 +1181,25 @@ public partial class Hud : Node
                 row.SetTooltipText(ColName, point.Tag.Description ?? point.Tag.Name);
                 row.SetText(1, point.Tag.Direction == TagDirection.Sensor ? "→ PLC" : "← PLC");
                 row.SetText(2, IoList.ModbusText(point.Tag));
+                if (point.Tag.OwnAddress == true)
+                {
+                    row.SetCustomColor(2, Shell.Accent);                 // plan 43: an address the user chose
+                    row.SetTooltipText(2, T("props.ports.own.tooltip"));
+                }
+
                 row.SetText(3, point.Tag.Variable ?? string.Empty);
+                if (point.Tag.OwnVariable == true)
+                {
+                    row.SetCustomColor(3, Shell.Accent);
+                    row.SetTooltipText(3, T("props.ports.own.tooltip"));
+                }
+
                 if (point.Tag.IsAnalog)
                 {
                     // A number field: a number forces the tag, an empty field releases it.
                     row.SetCellMode(ColForce, TreeItem.TreeCellMode.String);
                     row.SetText(ColForce, ForceText(point.Tag.Name));
-                    row.SetTooltipText(ColForce, "Getal op de lijn om te forcen; leeg maken laat los");
+                    row.SetTooltipText(ColForce, T("tags.force.tooltip"));
                 }
                 else
                 {
@@ -892,8 +1226,8 @@ public partial class Hud : Node
         TreeItem ioRoot = _ioTree.CreateItem();
         IoPoint[] inputs = IoList.PlcInputs(shown).ToArray();
         IoPoint[] outputs = IoList.PlcOutputs(shown).ToArray();
-        AddIoGroup(ioRoot, "Ingangen van de PLC", "sensoren in de simulatie", inputs);
-        AddIoGroup(ioRoot, "Uitgangen van de PLC", "actuatoren in de simulatie", outputs);
+        AddIoGroup(ioRoot, T("io.inputs"), T("io.inputs.note"), inputs);
+        AddIoGroup(ioRoot, T("io.outputs"), T("io.outputs.note"), outputs);
         IoRowCounts = (inputs.Length, outputs.Length);
     }
 
@@ -901,7 +1235,7 @@ public partial class Hud : Node
     {
         TreeItem head = _ioTree.CreateItem(root);
         head.SetText(0, title);
-        head.SetText(1, points.Length == 1 ? "1 punt" : $"{points.Length} punten");
+        head.SetText(1, points.Length == 1 ? T("io.point.one") : T("io.point.many", points.Length));
         head.SetCustomColor(1, OffColor);
         head.SetText(3, what);
         head.SetCustomColor(3, OffColor);
@@ -912,13 +1246,63 @@ public partial class Hud : Node
             row.SetText(0, point.Tag.IecAddress ?? string.Empty);
             row.SetText(1, IoList.ModbusText(point.Tag));
             row.SetText(2, point.Tag.Variable ?? string.Empty);
+            row.SetMetadata(1, point.Tag.Name);
+            if (_ioEditable)
+            {
+                // Plan 43: type an address or a name in the cell; empty makes it automatic again.
+                row.SetEditable(0, true);
+                row.SetEditable(2, true);
+                row.SetTooltipText(2, point.Tag.OwnVariable == true ? T("props.ports.own.tooltip") : T("io.variable.tooltip"));
+                row.SetTooltipText(0, point.Tag.OwnAddress == true ? T("props.ports.own.tooltip") : T("io.address.tooltip"));
+            }
+
+            if (point.Tag.OwnAddress == true)
+            {
+                row.SetCustomColor(0, Shell.Accent);
+            }
+
+            if (point.Tag.OwnVariable == true)
+            {
+                row.SetCustomColor(2, Shell.Accent);
+            }
+
             row.SetText(3, point.AssetName is null ? point.Part : $"{point.Part}  ({point.AssetName})");
             row.SetText(4, point.Signal.Length > 0
                 ? point.Signal
-                : point.Tag.IsAnalog ? "getal" : point.Tag.Direction == TagDirection.Sensor ? "signaal" : "aan/uit");
+                : point.Tag.IsAnalog ? T("io.signal.number") : point.Tag.Direction == TagDirection.Sensor ? T("io.signal.signal") : T("io.signal.onoff"));
             row.SetMetadata(0, point.ItemId ?? string.Empty);
             _ioRows[point.Tag.Name] = row;
         }
+    }
+
+    /// <summary>A cell of the I/O list was typed in (plan 43). The change is raised after this event, because it builds the list again.</summary>
+    private void OnIoEdited()
+    {
+        TreeItem? row = _ioTree.GetEdited();
+        if (row is null)
+        {
+            return;
+        }
+
+        int column = _ioTree.GetEditedColumn();
+        string tag = row.GetMetadata(1).AsString();
+        string text = row.GetText(column).Trim();
+        if (tag.Length == 0 || column is not (0 or 2))
+        {
+            return;
+        }
+
+        Callable.From(() =>
+        {
+            if (column == 0)
+            {
+                IoAddressEdited?.Invoke(tag, text);
+            }
+            else
+            {
+                IoVariableEdited?.Invoke(tag, text);
+            }
+        }).CallDeferred();
     }
 
     private void OnForceEdited()
@@ -979,7 +1363,7 @@ public partial class Hud : Node
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            SetExportStatus($"Export mislukt: {e.Message}");
+            SetExportStatus(T("export.failed", e.Message));
             return null;
         }
     }
@@ -992,11 +1376,11 @@ public partial class Hud : Node
         {
             File.WriteAllText(tagMap, _map.ToCsv());
             File.WriteAllText(ioList, IoList.ToCsv(_points));
-            SetExportStatus($"{tagMap} en iolist.csv");
+            SetExportStatus(T("export.csv.done", tagMap));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            SetExportStatus($"Export mislukt: {e.Message}");
+            SetExportStatus(T("export.failed", e.Message));
         }
     }
 }

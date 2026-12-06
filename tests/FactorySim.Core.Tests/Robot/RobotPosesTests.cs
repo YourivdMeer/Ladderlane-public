@@ -219,6 +219,11 @@ public class RobotPosesTests
         ParamField pedestal = fields.Single(field => field.Name == "pedestal");
         Assert.Equal(0.0, pedestal.Min);
         Assert.Equal(0.75, pedestal.Default);
-        Assert.Equal(2, fields.Count);
+        ParamField load = fields.Single(field => field.Name == "maxLoad");
+        Assert.Equal(1.0, load.Min);
+        Assert.Equal(50.0, load.Max);
+        Assert.Equal(3.0, load.Default);
+        // Plan 44 added the position as a number and plan 47 the maximum load; no other field and nothing in metres per second.
+        Assert.Equal(new[] { "speed", "pedestal", "maxLoad", "positionNumber", "pointTarget", "lineSpeed" }, fields.Select(field => field.Name));
     }
 }

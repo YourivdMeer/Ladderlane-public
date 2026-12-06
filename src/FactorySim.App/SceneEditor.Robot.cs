@@ -19,7 +19,6 @@ namespace FactorySim.App;
 /// </summary>
 public partial class SceneEditor
 {
-    private static readonly string[] AxisNames = { "As 1", "As 2", "As 3", "As 4", "As 5", "As 6" };
 
     private readonly SpinBox[] _robotAxes = new SpinBox[RobotAngles.Count];
     private RobotAngles _robotDraft = RobotAngles.Home;
@@ -64,7 +63,7 @@ public partial class SceneEditor
         RobotAngles? angles = RobotKinematics.Solve(robot.Geometry, point, toolDown, _robotDraft);
         if (angles is null)
         {
-            ShowStatus($"Punt {point} ligt buiten het bereik van de robot.", isError: true);
+            ShowStatus(T("robot.outofreach", point), isError: true);
             return false;
         }
 
@@ -72,7 +71,7 @@ public partial class SceneEditor
         return true;
     }
 
-    /// <summary>Selects a position in the list and puts the arm on it ("Ga naar"); 0 is home.</summary>
+    /// <summary>Selects a position in the list and puts the arm on it (T("robot.goto")); 0 is home.</summary>
     public void SelectRobotPose(int number)
     {
         if (SelectedRobot() is not { } robot)
@@ -105,13 +104,13 @@ public partial class SceneEditor
     }
 
     public string? OverwriteRobotPose() =>
-        _robotPose == 0 ? Refuse("Home kan niet worden gewijzigd.") : ChangePoses(poses => RobotPoses.Overwrite(poses, _robotPose, _robotDraft), out _);
+        _robotPose == 0 ? Refuse(T("robot.home.fixed")) : ChangePoses(poses => RobotPoses.Overwrite(poses, _robotPose, _robotDraft), out _);
 
     public string? RemoveRobotPose()
     {
         if (_robotPose == 0)
         {
-            return Refuse("Home kan niet worden verwijderd.");
+            return Refuse(T("robot.home.nodelete"));
         }
 
         string? error = ChangePoses(poses => RobotPoses.Remove(poses, _robotPose), out _);
@@ -125,13 +124,13 @@ public partial class SceneEditor
     }
 
     public string? RenameRobotPose(string name) =>
-        _robotPose == 0 ? Refuse("Home heeft een vaste naam.") : ChangePoses(poses => RobotPoses.Rename(poses, _robotPose, name), out _);
+        _robotPose == 0 ? Refuse(T("robot.home.name")) : ChangePoses(poses => RobotPoses.Rename(poses, _robotPose, name), out _);
 
     public string? RenumberRobotPose(int number)
     {
         if (_robotPose == 0 || number == _robotPose)
         {
-            return _robotPose == 0 ? Refuse("Home is altijd positie 0.") : null;
+            return _robotPose == 0 ? Refuse(T("robot.home.zero")) : null;
         }
 
         string? error = ChangePoses(poses => RobotPoses.Renumber(poses, _robotPose, number), out _);
@@ -155,7 +154,7 @@ public partial class SceneEditor
         after = null;
         if (SelectedRobot() is not { } robot)
         {
-            return "Geen robot geselecteerd.";
+            return T("robot.none");
         }
 
         try
@@ -205,7 +204,14 @@ public partial class SceneEditor
         if (_robotTip is not null && IsInstanceValid(_robotTip))
         {
             Vector3d tip = RobotKinematics.Forward(robot.Geometry, _robotDraft).Tip;
-            _robotTip.Text = string.Format(CultureInfo.CurrentCulture, "Grijperpunt: X {0:0.000}  Y {1:0.000}  Z {2:0.000} m", tip.X, tip.Y, tip.Z);
+            _robotTip.Text = T("robot.tip", tip.X, tip.Y, tip.Z);
+
+            // With a target as a point the PLC writes millimetres: show the numbers it would write for this stand (plan 44).
+            if (_main.Catalog.Find(robot.Item.Asset) is { } robotAsset && robot.Item.Param(SceneTags.RobotPointTarget, robotAsset, 0.0) > 0.5)
+            {
+                _robotTip.Text += "\n" + T("robot.tip.plc", Math.Round(tip.X * 1000.0), Math.Round(tip.Y * 1000.0), Math.Round(tip.Z * 1000.0),
+                    Math.Round(RobotKinematics.GripperAngle(robot.Geometry, _robotDraft)));
+            }
         }
     }
 
@@ -225,8 +231,8 @@ public partial class SceneEditor
         }
 
         _paramBox.AddChild(new HSeparator());
-        _paramBox.AddChild(Shell.Heading("Posities"));
-        var list = new ItemList { CustomMinimumSize = new Vector2(0.0f, 130.0f), TooltipText = "Klik op een positie: de arm gaat erheen" };
+        _paramBox.AddChild(Shell.Heading(T("robot.poses")));
+        var list = new ItemList { CustomMinimumSize = new Vector2(0.0f, 130.0f), TooltipText = T("robot.poses.tooltip") };
         var numbers = new List<int> { 0 };
         list.AddItem("0 · Home");
         foreach (RobotPose pose in item.Poses ?? Array.Empty<RobotPose>())
@@ -246,7 +252,7 @@ public partial class SceneEditor
             Text = selected?.Name ?? "Home",
             Editable = selected is not null,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            TooltipText = "Naam van de positie; Enter past toe. Bij Nieuw wordt dit de naam van de nieuwe positie.",
+            TooltipText = T("robot.pose.name.tooltip"),
         };
         name.TextSubmitted += text => RenameRobotPose(text);
         nameRow.AddChild(name);
@@ -257,7 +263,7 @@ public partial class SceneEditor
             Step = 1,
             Value = Math.Max(1, _robotPose),
             Editable = selected is not null,
-            TooltipText = "Nummer voor de PLC (bits pos 1, 2, 4, 8)",
+            TooltipText = T("robot.pose.number.tooltip"),
         };
         number.ValueChanged += value =>
         {
@@ -270,19 +276,19 @@ public partial class SceneEditor
         _paramBox.AddChild(nameRow);
 
         var buttons = new HBoxContainer();
-        buttons.AddChild(Shell.MakeButton("Nieuw", () => AddRobotPose(NewPoseName(item, name.Text)), "Bewaar de stand van de arm als nieuwe positie"));
-        buttons.AddChild(Shell.MakeButton("Overschrijf", () => OverwriteRobotPose(), "Bewaar de stand van de arm in de gekozen positie"));
-        buttons.AddChild(Shell.MakeButton("Verwijder", () => RemoveRobotPose(), "Verwijder de gekozen positie; de andere houden hun nummer"));
-        buttons.AddChild(Shell.MakeButton("Ga naar", () => SelectRobotPose(_robotPose), "Zet de arm op de gekozen positie"));
+        buttons.AddChild(Shell.MakeButton(T("robot.new"), () => AddRobotPose(NewPoseName(item, name.Text)), T("robot.new.tooltip")));
+        buttons.AddChild(Shell.MakeButton(T("robot.overwrite"), () => OverwriteRobotPose(), T("robot.overwrite.tooltip")));
+        buttons.AddChild(Shell.MakeButton(T("common.delete"), () => RemoveRobotPose(), T("robot.delete.tooltip")));
+        buttons.AddChild(Shell.MakeButton(T("robot.goto"), () => SelectRobotPose(_robotPose), T("robot.goto.tooltip")));
         _paramBox.AddChild(buttons);
 
-        _paramBox.AddChild(Shell.Heading("Assen (°)"));
+        _paramBox.AddChild(Shell.Heading(T("robot.axes")));
         var axes = new GridContainer { Columns = 4 };
         axes.AddThemeConstantOverride("h_separation", 8);
         for (int axis = 0; axis < RobotAngles.Count; axis++)
         {
             int index = axis;
-            axes.AddChild(new Label { Text = AxisNames[axis] });
+            axes.AddChild(new Label { Text = T("robot.axis", axis + 1) });
             var box = new SpinBox
             {
                 MinValue = geometry.Min[axis],
@@ -290,7 +296,7 @@ public partial class SceneEditor
                 Step = 0.5,
                 Value = _robotDraft[axis],
                 CustomMinimumSize = new Vector2(90.0f, 0.0f),
-                TooltipText = $"{geometry.Min[axis]:0} tot {geometry.Max[axis]:0}°",
+                TooltipText = T("robot.axis.range", geometry.Min[axis], geometry.Max[axis]),
             };
             box.ValueChanged += value =>
             {
@@ -307,7 +313,7 @@ public partial class SceneEditor
 
         _paramBox.AddChild(axes);
 
-        _paramBox.AddChild(Shell.Heading("Op punt (m, vanaf de voet)"));
+        _paramBox.AddChild(Shell.Heading(T("robot.point")));
         Vector3d tip = RobotKinematics.Forward(geometry, _robotDraft).Tip;
         var point = new GridContainer { Columns = 6 };
         point.AddThemeConstantOverride("h_separation", 6);
@@ -316,16 +322,16 @@ public partial class SceneEditor
         SpinBox z = AddPointField(point, "Z", tip.Z);
         _paramBox.AddChild(point);
         var solveRow = new HBoxContainer();
-        var down = new CheckBox { Text = "Grijper omlaag", ButtonPressed = true, FocusMode = Control.FocusModeEnum.None };
+        var down = new CheckBox { Text = T("robot.gripperdown"), ButtonPressed = true, FocusMode = Control.FocusModeEnum.None };
         solveRow.AddChild(down);
-        solveRow.AddChild(Shell.MakeButton("Reken uit", () => SetRobotDraftToPoint(new Vector3d(x.Value, y.Value, z.Value), down.ButtonPressed),
-            "Zoek de ashoeken waarmee de grijperpunt op dit punt komt"));
+        solveRow.AddChild(Shell.MakeButton(T("robot.solve"), () => SetRobotDraftToPoint(new Vector3d(x.Value, y.Value, z.Value), down.ButtonPressed),
+            T("robot.solve.tooltip")));
         _paramBox.AddChild(solveRow);
         _robotTip = new Label { Modulate = Shell.Muted };
         _paramBox.AddChild(_robotTip);
         _paramBox.AddChild(new Label
         {
-            Text = "De arm gaat van positie naar positie in een boog (PTP) en botst nergens tegen. Leer een tussenpositie boven een rand.",
+            Text = T("robot.ptp.note"),
             Modulate = Shell.Muted,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         });
@@ -344,6 +350,6 @@ public partial class SceneEditor
     private static string NewPoseName(SceneItem item, string typed)
     {
         bool fresh = typed.Trim().Length > 0 && typed.Trim() != "Home" && item.Poses?.All(pose => pose.Name != typed.Trim()) != false;
-        return fresh ? typed : $"Positie {(item.Poses?.Count ?? 0) + 1}";
+        return fresh ? typed : T("robot.pose.default", (item.Poses?.Count ?? 0) + 1);
     }
 }

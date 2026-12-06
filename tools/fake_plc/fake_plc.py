@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fake PLC: a small Modbus TCP server that plays the PLC for the FactorySim app.
+"""Fake PLC: a small Modbus TCP server that plays the PLC for the Ladderlane app.
 
 It offers the same bit areas as the CODESYS "Modbus TCP Slave Device" in the
 acceptance project:
@@ -260,7 +260,7 @@ class Server(socketserver.ThreadingTCPServer):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Fake PLC for FactorySim (Modbus TCP server on 127.0.0.1).")
+    parser = argparse.ArgumentParser(description="Fake PLC for Ladderlane (Modbus TCP server on 127.0.0.1).")
     parser.add_argument("--mode", choices=["echo", "sorter"], default="sorter")
     parser.add_argument("--port", type=int, default=5020, help="TCP port; 0 picks a free one")
     parser.add_argument("--scan-ms", type=float, default=10.0, help="scan cycle in milliseconds")

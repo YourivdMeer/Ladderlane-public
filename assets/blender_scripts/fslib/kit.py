@@ -305,6 +305,72 @@ def arc_strip(bm, r_inner, r_outer, angle_degrees, z, mat, segments=12, thicknes
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 
 
+def _arc_solid(bm, r_inner, r_outer, angle_degrees, z_top, z_bottom, mat, segments):
+    """Closed ring sector around the origin, from angle 0 towards +angle (counter-clockwise seen
+    from above), between z_bottom and z_top. Flat top, bottom and end faces, smooth curved sides;
+    the winding gives outward normals. Returns the faces and, per vertex, (angle in radians, radius)."""
+    where = {}
+    rings = []
+    for z in (z_top, z_bottom):
+        ring = []
+        for i in range(segments + 1):
+            a = math.radians(angle_degrees * i / segments)
+            pair = []
+            for r in (r_inner, r_outer):
+                vert = bm.verts.new((r * math.cos(a), r * math.sin(a), z))
+                where[vert] = (a, r)
+                pair.append(vert)
+            ring.append(pair)
+        rings.append(ring)
+    top, bottom = rings
+    flat, sides = [], []
+    for i in range(segments):
+        (ti, to), (ti1, to1) = top[i], top[i + 1]
+        (bi, bo), (bi1, bo1) = bottom[i], bottom[i + 1]
+        flat.append(bm.faces.new((ti, to, to1, ti1)))          # top, normal +Z
+        flat.append(bm.faces.new((bi, bi1, bo1, bo)))          # bottom, normal -Z
+        sides.append(bm.faces.new((bo, bo1, to1, to)))         # outer side, normal away from the centre
+        sides.append(bm.faces.new((ti, ti1, bi1, bi)))         # inner side, normal towards the centre
+    flat.append(bm.faces.new((top[0][0], bottom[0][0], bottom[0][1], top[0][1])))        # start, angle 0
+    flat.append(bm.faces.new((top[-1][1], bottom[-1][1], bottom[-1][0], top[-1][0])))    # end, angle
+    for face in flat + sides:
+        face.material_index = mat
+    for face in sides:
+        face.smooth = True
+    for face in flat:                    # keep the rims crisp: no smoothing from a side into a flat face
+        for edge in face.edges:
+            edge.smooth = False
+    return flat + sides, where
+
+
+def arc_belt(bm, radius, width, angle_degrees, z, mat=BELT, segments=32, thickness=0.01):
+    """Belt of a bend: a solid ring sector around the origin whose centre line has the given radius,
+    from angle 0 towards +angle (counter-clockwise seen from above, the travel direction of a bend),
+    top face at z and `thickness` deep.
+
+    The UV follows the straight belt (belt_loop): u runs along the travel direction, one repeat per
+    BELT_STRIPE_PERIOD metres of the centre line, so u = angle (radians) * radius / BELT_STRIPE_PERIOD
+    rises from angle 0 to angle_degrees, and the stripes on the centre line move as fast as the load
+    when the app scrolls the texture as on a straight belt. v goes from 0 at the inner edge to 1 at
+    the outer edge. The stripes come out radial, like the joints of a real curved belt. Every face
+    is in `mat` (the belt material), so the object has one surface for the app. Use at least 24
+    segments, so the stripes do not kink."""
+    r_inner, r_outer = radius - width / 2, radius + width / 2
+    faces, where = _arc_solid(bm, r_inner, r_outer, angle_degrees, z, z - thickness, mat, segments)
+    uv_layer = bm.loops.layers.uv.verify()
+    for face in faces:
+        for loop in face.loops:
+            a, r = where[loop.vert]
+            loop[uv_layer].uv = (a * radius / b.BELT_STRIPE_PERIOD, (r - r_inner) / (r_outer - r_inner))
+    return faces
+
+
+def arc_beam(bm, r_inner, r_outer, angle_degrees, z_top, z_bottom, mat, segments=32):
+    """Curved beam of a bend: a solid ring sector around the origin from angle 0 to angle_degrees,
+    between radius r_inner and r_outer and between z_bottom and z_top."""
+    return _arc_solid(bm, r_inner, r_outer, angle_degrees, z_top, z_bottom, mat, segments)[0]
+
+
 def cabinet(bm, size, centre, mat=PANEL, plinth=0.08):
     """Sheet-metal cabinet with a dark plinth."""
     sx, sy, sz = size

@@ -7,7 +7,7 @@ namespace FactorySim.Core.Api;
 /// <param name="TimeScale">Simulation seconds per real second.</param>
 public sealed record ApiState(string State, string Scene, double SimTime, double TimeScale)
 {
-    /// <summary>Version of FactorySim (plan 28).</summary>
+    /// <summary>Version of the app (plan 28).</summary>
     public string Version => AppInfo.Version;
 
     /// <summary>The state as the API spells it.</summary>

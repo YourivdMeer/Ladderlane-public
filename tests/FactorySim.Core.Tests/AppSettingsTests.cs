@@ -1,4 +1,5 @@
 using System.Globalization;
+using FactorySim.Core.Scenes;
 using FactorySim.Core.Settings;
 
 namespace FactorySim.Core.Tests;
@@ -18,6 +19,10 @@ public class AppSettingsTests
         BottomTab = 2,
         Window = new WindowState(100, 50, 1600, 900, Maximized: true),
         Recent = new[] { "user://scenes/mijn_lijn.fsscene.json", "C:/export/oud.fsscene.json" },
+        Placement = PlacementMode.Free,
+        GridSize = 0.5,
+        PanelWindow = new PanelWindowState(true, -1500, 80, 640, 220),
+        PlcWindow = new PlcWindowState(Open: true, Embedded: false, ScreenIndex: 1, X: 2000, Y: 60, Width: 1100, Height: 760),
     };
 
     private static void AssertSame(AppSettings expected, AppSettings actual)
@@ -32,6 +37,10 @@ public class AppSettingsTests
         Assert.Equal(expected.BottomTab, actual.BottomTab);
         Assert.Equal(expected.Window, actual.Window);
         Assert.Equal(expected.Recent, actual.Recent);
+        Assert.Equal(expected.Placement, actual.Placement);
+        Assert.Equal(expected.GridSize, actual.GridSize);
+        Assert.Equal(expected.PanelWindow, actual.PanelWindow);
+        Assert.Equal(expected.PlcWindow, actual.PlcWindow);
     }
 
     [Fact]
@@ -93,6 +102,30 @@ public class AppSettingsTests
         Assert.DoesNotContain("camera.distance", pairs.Keys);
         Assert.DoesNotContain("window.width", pairs.Keys);
         Assert.DoesNotContain(pairs.Keys, key => key.StartsWith("recent.", StringComparison.Ordinal));
+        Assert.DoesNotContain("editor.placement", pairs.Keys);
+        Assert.DoesNotContain("editor.grid", pairs.Keys);
+    }
+
+    [Fact]
+    public void Placing_on_the_grid_of_a_quarter_metre_is_the_default_and_is_not_written()
+    {
+        var settings = new AppSettings();
+
+        Assert.Equal(PlacementMode.Grid, settings.Placement);
+        Assert.Equal(0.25, settings.GridSize);
+        Assert.DoesNotContain("editor.placement", (settings with { Placement = PlacementMode.Grid, GridSize = 0.25 }).ToPairs().Keys);
+    }
+
+    [Fact]
+    public void Free_placing_and_another_grid_are_written_and_read_back()
+    {
+        IReadOnlyDictionary<string, string> pairs = (new AppSettings() with { Placement = PlacementMode.Free, GridSize = 0.1 }).ToPairs();
+
+        Assert.Equal("free", pairs["editor.placement"]);
+        Assert.Equal("0.1", pairs["editor.grid"]);
+        AppSettings again = AppSettings.FromPairs(pairs);
+        Assert.Equal(PlacementMode.Free, again.Placement);
+        Assert.Equal(0.1, again.GridSize);
     }
 
     [Theory]
@@ -120,6 +153,11 @@ public class AppSettingsTests
     [InlineData("panel.tab", "4")]
     [InlineData("panel.tab", "-1")]
     [InlineData("panel.collapsed", "misschien")]
+    [InlineData("editor.placement", "vrij")]
+    [InlineData("editor.placement", "1")]
+    [InlineData("editor.grid", "0.3")]
+    [InlineData("editor.grid", "0,3")]
+    [InlineData("editor.grid", "x")]
     public void Each_broken_key_falls_back_on_its_own(string key, string value)
     {
         var pairs = new Dictionary<string, string>(Full().ToPairs()) { [key] = value };
@@ -137,6 +175,14 @@ public class AppSettingsTests
                 break;
             case "panel.tab":
                 Assert.Equal(defaults.BottomTab, settings.BottomTab);
+                break;
+            case "editor.placement":
+                Assert.Equal(defaults.Placement, settings.Placement);
+                Assert.Equal(0.5, settings.GridSize);
+                break;
+            case "editor.grid":
+                Assert.Equal(defaults.GridSize, settings.GridSize);
+                Assert.Equal(PlacementMode.Free, settings.Placement);
                 break;
             default:
                 Assert.Equal(defaults.BottomCollapsed, settings.BottomCollapsed);
@@ -161,6 +207,95 @@ public class AppSettingsTests
 
         Assert.Null(settings.Camera);
         Assert.Equal(5020, settings.Port);
+    }
+
+    [Fact]
+    public void The_panel_window_is_only_written_when_it_has_been_used()
+    {
+        Assert.DoesNotContain(new AppSettings().ToPairs().Keys, key => key.StartsWith("panel.window.", StringComparison.Ordinal));
+        Assert.Null(AppSettings.FromPairs(new AppSettings().ToPairs()).PanelWindow);
+    }
+
+    [Fact]
+    public void The_panel_window_remembers_its_place_also_when_it_is_back_in_the_toolbar()
+    {
+        var settings = new AppSettings { PanelWindow = new PanelWindowState(false, 40, 60, 700, 240) };
+
+        AppSettings read = AppSettings.FromPairs(settings.ToPairs());
+
+        Assert.Equal(settings.PanelWindow, read.PanelWindow);
+        Assert.Equal("false", settings.ToPairs()["panel.window.detached"]);
+    }
+
+    [Fact]
+    public void The_programming_window_is_only_written_when_it_has_been_used()
+    {
+        Assert.DoesNotContain(new AppSettings().ToPairs().Keys, key => key.StartsWith("plc.window.", StringComparison.Ordinal));
+        Assert.Null(AppSettings.FromPairs(new AppSettings().ToPairs()).PlcWindow);
+    }
+
+    [Fact]
+    public void The_programming_window_goes_back_and_forth_with_every_field()
+    {
+        var settings = new AppSettings { PlcWindow = new PlcWindowState(Open: true, Embedded: true, ScreenIndex: 2, X: -1800, Y: 40, Width: 900, Height: 640) };
+
+        AppSettings read = AppSettings.FromPairs(settings.ToPairs());
+
+        Assert.Equal(settings.PlcWindow, read.PlcWindow);
+        Assert.True(settings.SameAs(read));
+        Assert.Equal("true", settings.ToPairs()["plc.window.open"]);
+        Assert.Equal("true", settings.ToPairs()["plc.window.embedded"]);
+    }
+
+    [Fact]
+    public void An_old_file_without_the_programming_window_loads_as_before()
+    {
+        var pairs = new Dictionary<string, string>(Full().ToPairs());
+        foreach (string key in pairs.Keys.Where(key => key.StartsWith("plc.window.", StringComparison.Ordinal)).ToList())
+        {
+            pairs.Remove(key);
+        }
+
+        AppSettings read = AppSettings.FromPairs(pairs);
+
+        Assert.Null(read.PlcWindow);
+        Assert.Equal(5020, read.Port);
+        Assert.Equal("192.168.0.10", read.Host);
+    }
+
+    [Fact]
+    public void A_missing_choice_between_apart_and_embedded_means_apart()
+    {
+        var pairs = new Dictionary<string, string>(Full().ToPairs());
+        pairs.Remove("plc.window.embedded");
+
+        Assert.False(AppSettings.FromPairs(pairs).PlcWindow!.Embedded);
+    }
+
+    [Theory]
+    [InlineData("plc.window.width", "10")]
+    [InlineData("plc.window.x", "abc")]
+    [InlineData("plc.window.screen", "-1")]
+    [InlineData("plc.window.open", "maybe")]
+    public void A_broken_programming_window_falls_back_to_none(string key, string value)
+    {
+        var pairs = new Dictionary<string, string>(Full().ToPairs()) { [key] = value };
+
+        AppSettings read = AppSettings.FromPairs(pairs);
+
+        Assert.Null(read.PlcWindow);
+        Assert.Equal(5020, read.Port);
+    }
+
+    [Fact]
+    public void A_broken_panel_window_falls_back_to_none()
+    {
+        var pairs = new Dictionary<string, string>(Full().ToPairs()) { ["panel.window.width"] = "10" };
+
+        AppSettings read = AppSettings.FromPairs(pairs);
+
+        Assert.Null(read.PanelWindow);
+        Assert.Equal(5020, read.Port);
     }
 
     [Fact]

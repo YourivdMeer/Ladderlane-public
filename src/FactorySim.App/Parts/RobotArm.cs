@@ -42,6 +42,13 @@ public partial class RobotArm : Node3D
     /// <summary>Height of the pedestal the model was built with, in metres; the pedestal is stretched from it.</summary>
     public float ModelPedestal { get; set; } = 0.75f;
 
+    /// <summary>The heaviest item the suction cup holds, in kilograms.</summary>
+    public double MaxLoad
+    {
+        get => Controller.MaxLoad;
+        set => Controller.MaxLoad = value;
+    }
+
     /// <summary>Height of the foot above the floor, in metres.</summary>
     public float Pedestal { get; }
 
@@ -73,6 +80,13 @@ public partial class RobotArm : Node3D
         }
 
         _pedestal = Models.Part(model, "Pedestal");
+        // The model's own pedestal height, from its mesh: the extra large arm stands on the floor by default (param 0),
+        // but its model still has a pedestal that can be stretched.
+        float meshTop = _pedestal.Mesh is { } mesh ? mesh.GetAabb().End.Y : 0.0f;
+        if (meshTop > 0.01f)
+        {
+            ModelPedestal = meshTop;
+        }
         PlaceParts();
     }
 
@@ -90,7 +104,10 @@ public partial class RobotArm : Node3D
         Box? touched = _held is null ? BoxAtTip(tool) : null;
         if (Controller.Grip && _held is null && touched is not null)
         {
-            Take(touched, tool);
+            if (Controller.TryHold(touched.Mass))
+            {
+                Take(touched, tool);
+            }
         }
         else if (!Controller.Grip && _held is not null)
         {

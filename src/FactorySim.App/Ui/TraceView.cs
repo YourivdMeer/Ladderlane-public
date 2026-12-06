@@ -39,17 +39,17 @@ public partial class TraceView : VBoxContainer
 
         var bar = new HBoxContainer();
         bar.AddThemeConstantOverride("separation", 8);
-        _live = Shell.MakeButton("Live", null, "Volgt het heden; schuiven zet Live uit");
+        _live = Shell.MakeButton("Live", null, T("trace.live.tooltip"));
         _live.ToggleMode = true;
         _live.ButtonPressed = true;
         _live.Toggled += on => _canvas.Live = on;
         bar.AddChild(_live);
-        _pause = Shell.MakeButton("Pauzeer opname", null, "Stopt en hervat het opnemen; de simulatie loopt door");
+        _pause = Shell.MakeButton(T("trace.pause"), null, T("trace.pause.tooltip"));
         _pause.ToggleMode = true;
         _pause.Toggled += on => _recorder.Paused = on;
         bar.AddChild(_pause);
-        bar.AddChild(Shell.MakeButton("Wis", Clear, "Wist de opname"));
-        bar.AddChild(Shell.MakeButton("Exporteer trace", () => Export(), "Schrijft de wijzigingen van de aangevinkte banen als CSV naar trace.csv"));
+        bar.AddChild(Shell.MakeButton(T("trace.clear"), Clear, T("trace.clear.tooltip")));
+        bar.AddChild(Shell.MakeButton(T("trace.export"), () => Export(), T("trace.export.tooltip")));
         bar.AddChild(new VSeparator());
         _info = new Label { Modulate = Shell.Muted, ClipText = true, SizeFlagsHorizontal = SizeFlags.ExpandFill };
         bar.AddChild(_info);
@@ -77,7 +77,7 @@ public partial class TraceView : VBoxContainer
         }
 
         _canvas.QueueRedraw();
-        _info.Text = _canvas.CursorText() + (_hiddenByLimit > 0 ? $"   ·   nog {_hiddenByLimit} tags: kies met filter of zoekveld" : string.Empty);
+        _info.Text = _canvas.CursorText() + (_hiddenByLimit > 0 ? "   ·   " + T("trace.hidden", _hiddenByLimit) : string.Empty);
     }
 
     /// <summary>The tags that the filter and search of the tag table let through; the first <see cref="MaxLanes"/> get a lane.</summary>
@@ -104,7 +104,7 @@ public partial class TraceView : VBoxContainer
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            _status.Text = $"Export mislukt: {e.Message}";
+            _status.Text = T("export.failed", e.Message);
             return null;
         }
     }

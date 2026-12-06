@@ -151,6 +151,8 @@ public sealed class TestApiServerIntegrationTests : IDisposable
         Assert.Equal("Coil", back.GetProperty("address").GetProperty("area").GetString());
         Assert.Equal(1, back.GetProperty("address").GetProperty("offset").GetInt32());
         Assert.Equal("%IX0.1", back.GetProperty("address").GetProperty("iec").GetString());
+        Assert.True(back.GetProperty("address").TryGetProperty("variable", out JsonElement variable));      // plan 43
+        Assert.True(variable.ValueKind is JsonValueKind.String or JsonValueKind.Null);
 
         JsonElement tank = tags.Single(tag => tag.GetProperty("name").GetString() == "Tank level");
         Assert.Equal("int", tank.GetProperty("kind").GetString());

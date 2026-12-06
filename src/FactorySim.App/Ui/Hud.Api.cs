@@ -19,7 +19,7 @@ public partial class Hud
     private bool _apiUpdating;
 
     /// <summary>Starts the test API on a port; returns an error text, or null.</summary>
-    public Func<int, string?> StartApi { get; init; } = _ => "Test-API niet beschikbaar.";
+    public Func<int, string?> StartApi { get; init; } = _ => T("api.unavailable");
 
     public Action StopApi { get; init; } = () => { };
 
@@ -38,17 +38,17 @@ public partial class Hud
     private void BuildApiTools(VBoxContainer column)
     {
         column.AddChild(new HSeparator());
-        column.AddChild(Shell.Heading("Test-API (alleen 127.0.0.1)"));
+        column.AddChild(Shell.Heading(T("api.heading")));
         var row = new HBoxContainer();
         _apiToggle = new CheckButton
         {
-            Text = "Aan",
-            TooltipText = "Een script op deze pc kan de simulatie dan besturen (zie SCENES.md, Test-API)",
+            Text = T("api.on"),
+            TooltipText = T("api.on.tooltip"),
         };
         _apiToggle.Toggled += OnApiToggled;
         row.AddChild(_apiToggle);
-        row.AddChild(new Label { Text = "Poort" });
-        _apiPortSpin = new SpinBox { MinValue = 1, MaxValue = 65535, Value = TestApiServer.DefaultPort, TooltipText = "Poort van de test-API" };
+        row.AddChild(new Label { Text = T("api.port") });
+        _apiPortSpin = new SpinBox { MinValue = 1, MaxValue = 65535, Value = TestApiServer.DefaultPort, TooltipText = T("api.port.tooltip") };
         row.AddChild(_apiPortSpin);
         column.AddChild(row);
 
@@ -58,11 +58,11 @@ public partial class Hud
         {
             Editable = false,
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            PlaceholderText = "nieuw bij elke start",
-            TooltipText = $"Stuur mee in de header {ApiToken.HeaderName}; staat ook in {Main.ApiTokenPath}",
+            PlaceholderText = T("api.token.placeholder"),
+            TooltipText = T("api.token.tooltip", ApiToken.HeaderName, Main.ApiTokenPath),
         };
         tokenRow.AddChild(_apiTokenEdit);
-        _apiCopyButton = Shell.MakeButton("Kopieer", () => DisplayServer.ClipboardSet(GetApiToken() ?? string.Empty), "Token naar het klembord");
+        _apiCopyButton = Shell.MakeButton(T("api.copy"), () => DisplayServer.ClipboardSet(GetApiToken() ?? string.Empty), T("api.copy.tooltip"));
         tokenRow.AddChild(_apiCopyButton);
         column.AddChild(tokenRow);
 
@@ -113,7 +113,7 @@ public partial class Hud
         _apiCopyButton.Disabled = api is null;
         if (api is not null)
         {
-            _apiLabel.Text = $"Luistert op 127.0.0.1:{api.Port}";
+            _apiLabel.Text = T("api.listening", api.Port);
             _apiLabel.Modulate = Shell.Good;
         }
         else if (_apiError is not null)
@@ -123,7 +123,7 @@ public partial class Hud
         }
         else
         {
-            _apiLabel.Text = "Uit";
+            _apiLabel.Text = T("api.off");
             _apiLabel.Modulate = OffColor;
         }
     }

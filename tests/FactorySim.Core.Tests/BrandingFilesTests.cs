@@ -77,10 +77,36 @@ public class BrandingFilesTests
     [Fact]
     public void App_icon_svg_is_an_exact_copy_of_the_source()
     {
-        byte[] source = File.ReadAllBytes(Path.Combine(RepoRoot, "assets", "branding", "factorysim-icon.svg"));
+        byte[] source = File.ReadAllBytes(Path.Combine(RepoRoot, "assets", "branding", "ladderlane-icon.svg"));
         byte[] copy = File.ReadAllBytes(AppPath("branding", "icon.svg"));
 
         Assert.Equal(source, copy);
+    }
+
+    /// <summary>Plan 86: the sources are named after the app and the wordmark is outlines, so no font is needed.</summary>
+    [Theory]
+    [InlineData("ladderlane-icon.svg")]
+    [InlineData("ladderlane-icon-small.svg")]
+    [InlineData("ladderlane-logo.svg")]
+    [InlineData("ladderlane-logo-light.svg")]
+    public void Branding_sources_carry_the_name_of_the_app(string file)
+    {
+        string svg = File.ReadAllText(Path.Combine(RepoRoot, "assets", "branding", file));
+
+        Assert.Contains($"<title>{AppInfo.Name}", svg);
+        Assert.DoesNotContain("factorysim", svg, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<text", svg);
+    }
+
+    [Fact]
+    public void The_branding_script_reads_the_renamed_sources()
+    {
+        string script = File.ReadAllText(Path.Combine(RepoRoot, "tools", "branding", "build_branding.py"));
+
+        // The app project keeps its code name; no file of the branding does.
+        Assert.DoesNotContain("factorysim", script.Replace("FactorySim.App", string.Empty), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(RepoRoot, "assets", "branding"), "ladderlane-logo*.svg").Length);
+        Assert.Empty(Directory.GetFiles(Path.Combine(RepoRoot, "assets", "branding"), "factorysim*"));
     }
 
     private static (int Width, int Height, int ColorType) ReadPngHeader(ReadOnlySpan<byte> png)

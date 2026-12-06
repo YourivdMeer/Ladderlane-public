@@ -39,9 +39,9 @@ public class AppInfoTests
     [Fact]
     public void The_window_title_names_the_app_the_version_and_the_scene()
     {
-        Assert.Equal("FactorySim 0.1.0-beta.1 — MVP sorteren", AppInfo.WindowTitle("MVP sorteren"));
-        Assert.Equal("FactorySim 0.1.0-beta.1", AppInfo.WindowTitle("  "));
-        Assert.Equal("FactorySim 0.1.0-beta.1", AppInfo.WindowTitle(null));
+        Assert.Equal("Ladderlane 0.1.0-beta.1 — MVP sorteren", AppInfo.WindowTitle("MVP sorteren"));
+        Assert.Equal("Ladderlane 0.1.0-beta.1", AppInfo.WindowTitle("  "));
+        Assert.Equal("Ladderlane 0.1.0-beta.1", AppInfo.WindowTitle(null));
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public class AppInfoTests
     {
         Assert.Contains("internet", AppInfo.NetworkNote);
         Assert.Contains("127.0.0.1", AppInfo.NetworkNote);
-        Assert.Equal("CODESYS is een merk van CODESYS GmbH; FactorySim heeft geen band met CODESYS GmbH.", AppInfo.TrademarkNote);
+        Assert.Equal("CODESYS is een merk van CODESYS GmbH; Ladderlane heeft geen band met CODESYS GmbH.", AppInfo.TrademarkNote);
         Assert.Contains("THIRD-PARTY-NOTICES.txt", AppInfo.LicenceNote);
     }
 

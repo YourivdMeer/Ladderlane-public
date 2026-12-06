@@ -56,6 +56,8 @@ In deze map staat alleen eigen ST-broncode als tekst. Het CODESYS-project zelf (
 
 De mapping is ook uit de app te halen: knop *Exporteer mapping (CSV)*.
 
+Kies je in de app zelf andere adressen (bij *Aansluitingen* of in de I/O-lijst), dan moet de I/O mapping van het Modbus-device meegaan: exporteer de GVL en de mapping opnieuw, en zorg dat het device genoeg coils en discrete inputs heeft voor het hoogste adres.
+
 ## 4. Downloaden en starten
 
 1. *Build → Build* (F11): geen fouten.

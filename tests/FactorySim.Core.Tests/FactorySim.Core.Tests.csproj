@@ -29,6 +29,8 @@
     <Content Include="..\..\src\FactorySim.App\scenes\assembly_line.fsscene.json" Link="assembly_line.fsscene.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- The example building blocks (plan 18). -->
     <Content Include="..\..\src\FactorySim.App\library\blocks\*.fsblock.json" LinkBase="blocks" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Plan 36: the language files. -->
+    <Content Include="..\..\src\FactorySim.App\lang\*.json" LinkBase="lang" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\codesys\acceptatie\IO.gvl.st" Link="IO.gvl.st" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

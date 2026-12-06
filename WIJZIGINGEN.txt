@@ -1,9 +1,15 @@
-FactorySim - wijzigingen voor testers
+Ladderlane - wijzigingen voor testers
 
-Alleen wat je als gebruiker merkt. Je versie staat in de titelbalk en in het venster Over (menu "Help ▾" rechtsboven, "Over FactorySim").
+Alleen wat je als gebruiker merkt. Je versie staat in de titelbalk en in het venster Over (menu "Help ▾" rechtsboven, "Over Ladderlane").
 
-0.1.0-beta.1 (eerste beta, nog niet uitgegeven)
+Ladderlane heette eerder FactorySim. Je scenes en instellingen van een eerdere versie komen bij de eerste start
+vanzelf mee; de oude map blijft staan. De zip en de exe hebben de nieuwe naam.
+
+0.1.0-beta.1 (2026-11-24)
   - Eerste versie voor testers.
+  - De app is in het Nederlands en het Engels: kies de taal in het menu "Help ▾" → "Taal" (geldt na een
+    herstart). De eerste keer kiest Ladderlane de taal van Windows. De categorieën in de library hebben
+    eigen namen (Lichte banden, Zware banden, Signalering, ...), en zoeken werkt in de gekozen taal.
   - Een 3D-fabriek die je zelf ontwerpt (Ontwerpen) en laat draaien (Simuleren), met veel onderdelen:
     banden, sensoren, pushers, sorteerders, kranen, een robotarm en meer.
   - Besturen met je eigen PLC-programma via Modbus TCP (bijvoorbeeld CODESYS Control Win V3, experimenteel).
@@ -17,5 +23,9 @@ Alleen wat je als gebruiker merkt. Je versie staat in de titelbalk en in het ven
   - Venster Over: versie, licenties en de mappen met een knop "Map openen".
   - Bij de eerste start een welkomstvenster met drie stappen naar een draaiende sorteerlijn; terug te vinden
     via het menu "Help ▾" rechtsboven, "Aan de slag". Een korte handleiding staat in HANDLEIDING.txt.
+  - Zelf programmeren in de app: de knop "PLC-programma" (een toetsenbordicoon rechtsboven in de 3D-weergave)
+    opent een venster met een ST-editor voor de ingebouwde PLC. Je controleert, laadt en start je programma,
+    ziet de waarden bij de code en schrijft of forceert ze. Het programma wordt naast de scène bewaard.
+    Voorbeeldprogramma's, exporteren naar CODESYS en importeren uit ST zitten erbij.
   - Een fout staat in de statusregel onderin, met een knop "Details" die het log opent. Stopt de app door
     een fout, dan zegt een melding waar het crashbestand staat; stuur dat mee als je de fout meldt.

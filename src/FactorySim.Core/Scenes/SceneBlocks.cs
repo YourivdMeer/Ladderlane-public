@@ -19,14 +19,14 @@ public static class SceneBlocks
         name = name.Trim();
         if (name.Length == 0)
         {
-            throw new SceneException("Een bouwblok heeft een naam nodig.");
+            throw new SceneException(Strings.Or("blocks.needname", "Een bouwblok heeft een naam nodig."));
         }
 
         var set = ids.ToHashSet(StringComparer.Ordinal);
         SceneItem[] members = scene.Items.Where(item => set.Contains(item.Id)).ToArray();
         if (members.Length == 0)
         {
-            throw new SceneException("Een bouwblok heeft minstens één onderdeel nodig.");
+            throw new SceneException(Strings.Or("blocks.needpart", "Een bouwblok heeft minstens één onderdeel nodig."));
         }
 
         (double cx, double cz) = scene.Centre(set);
@@ -41,11 +41,12 @@ public static class SceneBlocks
     }
 
     /// <summary>
-    /// Adds the items of a block to a scene with the middle of the group at (x, z) on the grid, the whole group turned
+    /// Adds the items of a block to a scene with the middle of the group at (x, z) on the grid (or to the millimetre in Free, plan 41), the whole group turned
     /// by <paramref name="yaw"/> degrees about its middle (a positive angle takes +X towards -Z). Every item gets a new
     /// id and a name of its own, like pasting. Items whose asset is not in the library are skipped.
     /// </summary>
-    public static BlockPlacement Place(Scene scene, SceneBlock block, AssetCatalog catalog, double x, double z, double yaw)
+    public static BlockPlacement Place(Scene scene, SceneBlock block, AssetCatalog catalog, double x, double z, double yaw,
+        PlacementMode mode = PlacementMode.Grid, double grid = Scene.GridStep)
     {
         double angle = yaw * Math.PI / 180.0;
         double cos = Math.Cos(angle);
@@ -68,7 +69,7 @@ public static class SceneBlocks
             });
         }
 
-        IReadOnlyList<SceneItem> placed = sources.Count == 0 ? Array.Empty<SceneItem>() : scene.PasteMany(sources, x, z);
+        IReadOnlyList<SceneItem> placed = sources.Count == 0 ? Array.Empty<SceneItem>() : scene.PasteMany(sources, x, z, mode, grid);
         return new BlockPlacement(placed, skipped);
     }
 
@@ -93,7 +94,7 @@ public static class SceneBlocks
 
         if (file is null || file.Format != Format)
         {
-            throw new SceneException("This is not a FactorySim building block.");
+            throw new SceneException($"This is not a {AppInfo.Name} building block.");
         }
 
         if (file.Version > Version)

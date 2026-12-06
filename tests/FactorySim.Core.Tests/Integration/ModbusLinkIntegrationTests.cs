@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using FactorySim.Core.Plc;
+using FactorySim.Core.Scenes;
 using FactorySim.Core.Tags;
 using Xunit.Abstractions;
 
@@ -67,6 +68,30 @@ public class ModbusLinkIntegrationTests
         Assert.False(store.GetActuator("Conveyor"));
         Assert.False(store.GetActuator("Pusher"));
 
+        store.SetSensor("At pusher", false);
+        Assert.True(WaitUntil(store, () => !store.GetActuator("Emitter")), "echo did not clear");
+        Assert.Equal(0, link.Statistics.Errors);
+    }
+
+    [Fact]
+    public void A_chosen_address_is_the_one_the_link_reads_and_writes()
+    {
+        // Plan 43: a sensor on coil 9 and an actuator on discrete input 9, chosen with the editor's operations.
+        var catalog = AssetCatalog.FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "catalog.json")));
+        Scene scene = Scene.FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "mvp_sorting.fsscene.json")));
+        IReadOnlyList<TagMapEntry> tags = SceneTags.Build(scene, catalog);
+        tags = IoAssignment.SetAddress(tags, "At pusher", "9").Tags;
+        tags = IoAssignment.SetAddress(tags, "Emitter", "9").Tags;
+        var map = new TagMap(tags);
+        var store = new TagStore(map.ToDefinitions());
+        using FakePlcProcess plc = FakePlcProcess.Start("echo");
+        using ModbusTcpLink link = StartLink(store, map, plc.Port);
+        Assert.True(WaitUntil(store, () => link.Status == LinkStatus.Connected), "link did not connect");
+
+        store.SetSensor("At pusher", true);
+
+        Assert.True(WaitUntil(store, () => store.GetActuator("Emitter")), "echo did not arrive on the chosen address");
+        Assert.False(store.GetActuator("Pusher"));          // the old echo place (coil 2 to discrete input 2) is not used
         store.SetSensor("At pusher", false);
         Assert.True(WaitUntil(store, () => !store.GetActuator("Emitter")), "echo did not clear");
         Assert.Equal(0, link.Statistics.Errors);

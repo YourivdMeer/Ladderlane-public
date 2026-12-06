@@ -68,6 +68,6 @@ public sealed class ErrorFeed
         }
 
         string count = notice.Count > 1 ? $" (×{notice.Count})" : string.Empty;
-        return $"Fout: {first}{count} — Details opent het log";
+        return Strings.Or("error.status", "Fout: {0}{1} — Details opent het log", first, count);
     }
 }

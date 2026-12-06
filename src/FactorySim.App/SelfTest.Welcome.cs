@@ -36,8 +36,8 @@ public partial class SelfTest
         Main.ApplySettings(new AppSettings { ShowWelcome = true }, includeWindow: false);
         Main.Hud.WelcomeButton.EmitSignal(BaseButton.SignalName.Pressed);
         bool opened = window.Visible;
-        bool steps = window.GetNode<Label>("Column/Step1").Text == Welcome.Steps[0]
-            && window.GetNode<Label>("Column/Step3").Text == Welcome.Steps[2];
+        bool steps = window.GetNode<Label>("Column/Step1").Text == T("welcome.step1")
+            && window.GetNode<Label>("Column/Step3").Text == T("welcome.step3");
         window.EmitSignal(AcceptDialog.SignalName.CustomAction, WelcomeDialog.DontShowAction);
         bool closed = !window.Visible;
         bool cleared = !Main.CaptureSettings().ShowWelcome;

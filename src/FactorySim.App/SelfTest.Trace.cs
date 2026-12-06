@@ -12,13 +12,15 @@ namespace FactorySim.App;
 /// <summary>
 /// Self-test "trace" (plan 10): sort 10 boxes with the program of sort:20 while the tab Trace is open,
 /// then check the recording: one rising edge of Pusher per high box, each after a rising edge of
-/// At pusher within 1 s, the same edges in the CSV export in rising time; 30 s with and 30 s without
+/// At pusher within 1 s, the same edges in the CSV export in rising time; three rounds of 10 s with and without
 /// recording for the frame rate; and an empty trace after Reset.
 /// </summary>
 public partial class SelfTest
 {
     private const int TraceBoxes = 10;
-    private const double TraceFpsSeconds = 30.0;
+    private const double TraceFpsSeconds = 10.0;
+    private const double TraceMinFps = 55.0;       // plan 52: a few fps under the refresh rate; MinFpsForTiming (60) sits on it
+    private const int TraceFpsPhases = 6;      // plan 52: three rounds, without and with recording alternately
 
     private int _trPhase;
     private bool _trPass = true;
@@ -27,7 +29,8 @@ public partial class SelfTest
     private double _trPhaseStart;
     private int _trFrames;
     private readonly Stopwatch _trClock = new();
-    private double _trFpsWithout;
+    private readonly System.Collections.Generic.List<double> _trFpsWithout = new();
+    private readonly System.Collections.Generic.List<double> _trFpsWith = new();
     private int _trResetFrames;
 
     private TagRecorder Recorder => Main.Recorder;
@@ -68,7 +71,7 @@ public partial class SelfTest
                 Recorder.Paused = true;
                 StartTraceFpsPhase(1);
                 break;
-            case 1 or 2:
+            case >= 1 and <= TraceFpsPhases:
                 _trFrames++;
                 if (Main.Sim.SimTime - _trPhaseStart < TraceFpsSeconds)
                 {
@@ -76,19 +79,29 @@ public partial class SelfTest
                 }
 
                 double fps = _trFrames / _trClock.Elapsed.TotalSeconds;
-                if (_trPhase == 1)
+                if (_trPhase % 2 == 1)
                 {
-                    _trFpsWithout = fps;
+                    _trFpsWithout.Add(fps);
                     Recorder.Paused = false;
-                    StartTraceFpsPhase(2);
+                }
+                else
+                {
+                    _trFpsWith.Add(fps);
+                    Recorder.Paused = true;
+                }
+
+                if (_trPhase < TraceFpsPhases)
+                {
+                    StartTraceFpsPhase(_trPhase + 1);
                     break;
                 }
 
-                JudgeTraceFps(_trFpsWithout, fps);
+                Recorder.Paused = false;
+                JudgeTraceFps(Median(_trFpsWithout), Median(_trFpsWith));
                 Main.Sim.Reset();
-                _trPhase = 3;
+                _trPhase = TraceFpsPhases + 1;
                 break;
-            case 3:
+            case TraceFpsPhases + 1:
                 if (++_trResetFrames < 10)
                 {
                     break;
@@ -169,17 +182,23 @@ public partial class SelfTest
             + $"origin={Recorder.Origin:0.000} end={Recorder.End:0.000} lanes={Main.Hud.Trace.Lanes.Count}");
     }
 
+    private static double Median(System.Collections.Generic.List<double> values)
+    {
+        var sorted = values.OrderBy(v => v).ToArray();
+        return sorted.Length == 0 ? 0.0 : sorted.Length % 2 == 1 ? sorted[sorted.Length / 2] : (sorted[sorted.Length / 2 - 1] + sorted[sorted.Length / 2]) / 2.0;
+    }
+
     private void JudgeTraceFps(double without, double with)
     {
         double difference = without > 0.0 ? (without - with) / without : 0.0;
         bool windowed = DisplayServer.GetName() != "headless";
-        bool judged = windowed && without >= MinFpsForTiming;
+        bool judged = windowed && without >= TraceMinFps;
         bool ok = !judged || difference < 0.05;
-        GD.Print($"SELFTEST trace fps: without recording {without:0.0}, with recording {with:0.0}, "
+        GD.Print($"SELFTEST trace fps (median of {_trFpsWithout.Count} rounds; without: {string.Join(", ", _trFpsWithout.Select(f => f.ToString("0.0")))}; with: {string.Join(", ", _trFpsWith.Select(f => f.ToString("0.0")))}): without recording {without:0.0}, with recording {with:0.0}, "
             + $"difference {difference * 100.0:0.0}% (window={windowed}) -> {(ok ? "ok" : "FAILED")}");
         if (!judged)
         {
-            GD.Print($"SELFTEST trace fps niet beoordeeld: {(windowed ? $"fps {without:0} < {MinFpsForTiming}" : "headless, alleen gelogd")}");
+            GD.Print($"SELFTEST trace fps niet beoordeeld: {(windowed ? $"fps {without:0} < {TraceMinFps}" : "headless, alleen gelogd")}");
         }
 
         _trPass &= ok;

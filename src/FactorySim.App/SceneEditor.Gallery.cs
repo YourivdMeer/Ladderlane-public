@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using FactorySim.App.Ui;
+using FactorySim.Core.Plc;
 using FactorySim.Core.Scenes;
 using Godot;
 
@@ -23,6 +24,9 @@ public sealed class GalleryEntry
     public string FileName => Path[(Path.LastIndexOf('/') + 1)..];
 
     public SceneSummary? Summary { get; set; }
+
+    /// <summary>Plan 68: true when a program file (<c>.fsplc.json</c>) with the name of the scene is next to it. Looked at when asked, not cached with the summary.</summary>
+    public bool HasProgram => FileAccess.FileExists(PlcProjectFile.PathFor(Path));
 }
 
 /// <summary>
@@ -35,6 +39,14 @@ public partial class SceneEditor
     public const string GroupExamples = "Voorbeelden";
     public const string GroupOwn = "Eigen scènes";
     public const string GroupRecent = "Recent";
+
+    /// <summary>Plan 36: the heading of a group in the active language; the group constants stay as ids.</summary>
+    private static string GroupTitle(string group) => group switch
+    {
+        GroupExamples => T("gallery.group.examples"),
+        GroupOwn => T("gallery.group.own"),
+        _ => T("gallery.group.recent"),
+    };
 
     private const string ExamplesFolder = ScenePaths.ExamplesFolder;
 
@@ -74,7 +86,7 @@ public partial class SceneEditor
         DateTime? fileTime = time == 0 ? null : DateTimeOffset.FromUnixTimeSeconds((long)time).LocalDateTime;
         SceneSummary summary = exists
             ? SceneSummary.FromJson(FileAccess.GetFileAsString(entry.Path), _main.Catalog, fileTime, entry.FileName)
-            : SceneSummary.FromJson(null, _main.Catalog, null, entry.FileName) with { Error = "Het bestand bestaat niet meer." };
+            : SceneSummary.FromJson(null, _main.Catalog, null, entry.FileName) with { Error = T("gallery.filegone") };
         SummaryCache[entry.Path] = (time, summary);
         return entry.Summary = summary;
     }
@@ -111,7 +123,7 @@ public partial class SceneEditor
         }
 
         UpdateHistoryButtons();
-        ShowStatus(_main.Scene.Description.Length == 0 ? "Beschrijving gewist." : "Beschrijving aangepast.");
+        ShowStatus(_main.Scene.Description.Length == 0 ? T("scene.description.cleared") : T("scene.description.changed"));
     }
 
     /// <summary>Shows the gallery with the current files; summaries are read as the cards come into view.</summary>
@@ -152,9 +164,9 @@ public partial class SceneEditor
 
     private void BuildGalleryDialog()
     {
-        _galleryDialog = new AcceptDialog { Title = "Scène openen", OkButtonText = "Sluiten", MinSize = new Vector2I(640, 420) };
-        _galleryDialog.AddButton("Bladeren…", right: false, action: "browse");
-        _galleryDialog.AddButton("Openen", right: true, action: "open");
+        _galleryDialog = new AcceptDialog { Title = T("gallery.title"), OkButtonText = T("common.close"), MinSize = new Vector2I(640, 420) };
+        _galleryDialog.AddButton(T("gallery.browse"), right: false, action: "browse");
+        _galleryDialog.AddButton(T("gallery.open"), right: true, action: "open");
         _galleryDialog.CustomAction += action =>
         {
             if (action == "open" && _gallerySelected is not null)
@@ -169,7 +181,7 @@ public partial class SceneEditor
         };
 
         var column = new VBoxContainer();
-        _gallerySearch = new LineEdit { PlaceholderText = "Zoek op naam of beschrijving", ClearButtonEnabled = true };
+        _gallerySearch = new LineEdit { PlaceholderText = T("gallery.search"), ClearButtonEnabled = true };
         _gallerySearch.TextChanged += _ => ApplyGallerySearch();
         column.AddChild(_gallerySearch);
         _galleryScroll = new ScrollContainer
@@ -190,10 +202,10 @@ public partial class SceneEditor
 
         _descriptionDialog = new ConfirmationDialog
         {
-            Title = "Beschrijving van de scène", OkButtonText = "Toepassen", CancelButtonText = "Annuleren", Size = new Vector2I(460, 240),
+            Title = T("scene.description.title"), OkButtonText = T("common.apply"), CancelButtonText = T("common.cancel"), Size = new Vector2I(460, 240),
         };
         var box = new VBoxContainer();
-        box.AddChild(new Label { Text = $"Wat is deze scène, wat moet de PLC doen? Hoogstens {Scene.MaxDescription} tekens; de galerij toont de eerste twee regels." , AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(420.0f, 0.0f) });
+        box.AddChild(new Label { Text = T("scene.description.intro", Scene.MaxDescription) , AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(420.0f, 0.0f) });
         _descriptionText = new TextEdit { CustomMinimumSize = new Vector2(420.0f, 120.0f), WrapMode = TextEdit.LineWrappingMode.Boundary };
         box.AddChild(_descriptionText);
         _descriptionDialog.AddChild(box);
@@ -220,10 +232,10 @@ public partial class SceneEditor
         foreach (string group in new[] { GroupExamples, GroupOwn, GroupRecent })
         {
             GalleryEntry[] inGroup = entries.Where(entry => entry.Group == group).ToArray();
-            _galleryGroups.AddChild(Shell.Heading(group));
+            _galleryGroups.AddChild(Shell.Heading(GroupTitle(group)));
             if (inGroup.Length == 0)
             {
-                _galleryGroups.AddChild(new Label { Text = group == GroupOwn ? "Nog geen eigen scènes." : "Geen.", Modulate = Shell.Muted });
+                _galleryGroups.AddChild(new Label { Text = group == GroupOwn ? T("gallery.noown") : T("gallery.none"), Modulate = Shell.Muted });
                 continue;
             }
 
@@ -315,15 +327,16 @@ public partial class SceneEditor
         var info = card.GetNode<Label>("Column/Info");
         if (summary.Error is not null)
         {
-            description.Text = "Kan niet worden geopend: " + summary.Error;
+            description.Text = T("gallery.broken", summary.Error);
             description.Modulate = Shell.Warn;
             info.Text = string.Empty;
             return;
         }
 
         description.Text = summary.DescriptionPreview;
-        info.Text = $"{summary.ItemCount} {(summary.ItemCount == 1 ? "onderdeel" : "onderdelen")} · {summary.TagCount} {(summary.TagCount == 1 ? "tag" : "tags")}"
-            + (summary.FileTime is { } time ? $" · {time:dd-MM-yyyy}" : string.Empty);
+        info.Text = T("gallery.info", summary.ItemCount, T(summary.ItemCount == 1 ? "gallery.part.one" : "gallery.part.many"), summary.TagCount, summary.TagCount == 1 ? "tag" : "tags")
+            + (summary.FileTime is { } time ? $" · {time:dd-MM-yyyy}" : string.Empty)
+            + (entry.HasProgram ? "\n" + T("gallery.hasprogram") : string.Empty);
         if (summary.Warning is { } warning)
         {
             info.Text += "\n⚠ " + warning;

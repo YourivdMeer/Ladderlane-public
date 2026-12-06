@@ -53,7 +53,12 @@ public sealed record RobotGeometry(
             param("elbowOffset", d.ElbowOffset),
             param("forearm", d.Forearm),
             param("wristToFlange", d.WristToFlange),
-            param("toolLength", d.ToolLength));
+            param("toolLength", d.ToolLength))
+        {
+            MaxSpeed = Enumerable.Range(0, RobotAngles.Count)
+                .Select(axis => param($"axis{axis + 1}Speed", d.MaxSpeed[axis]))
+                .ToArray(),
+        };
     }
 
     public bool WithinLimits(RobotAngles angles)

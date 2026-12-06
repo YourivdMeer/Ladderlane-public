@@ -22,19 +22,19 @@ public partial class AboutDialog : AcceptDialog
     {
         _folders = folders;
         Name = "AboutDialog";
-        Title = "Over FactorySim";
-        OkButtonText = "Sluiten";
+        Title = T("help.about");
+        OkButtonText = T("common.close");
         MinSize = new Vector2I(620, 0);
 
         var column = new VBoxContainer { Name = "Column" };
         column.AddChild(new Label { Name = "Version", Text = $"{AppInfo.Name} {AppInfo.Version}" });
-        column.AddChild(Wrapped("Licences", AppInfo.LicenceNote));
+        column.AddChild(Wrapped("Licences", T("about.licence")));
         column.AddChild(new HSeparator());
-        column.AddChild(Shell.Heading("Je bestanden"));
+        column.AddChild(Shell.Heading(T("about.files")));
         column.AddChild(_grid);
         column.AddChild(new HSeparator());
-        column.AddChild(Wrapped("Network", AppInfo.NetworkNote));
-        column.AddChild(Wrapped("Trademark", AppInfo.TrademarkNote));
+        column.AddChild(Wrapped("Network", T("about.network")));
+        column.AddChild(Wrapped("Trademark", T("about.trademark")));
         AddChild(column);
         AboutToPopup += Refresh;
     }
@@ -66,13 +66,13 @@ public partial class AboutDialog : AcceptDialog
             _grid.AddChild(new Label
             {
                 Name = $"Path{index}",
-                Text = folder.Path ?? "uit",
+                Text = folder.Path ?? T("about.off"),
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
                 ClipText = true,
                 TooltipText = folder.Path ?? string.Empty,
                 MouseFilter = Control.MouseFilterEnum.Pass,
             });
-            Button open = Shell.MakeButton("Map openen", null, folder.Path is null ? "Staat uit" : "Open de map in de Verkenner");
+            Button open = Shell.MakeButton(T("about.openfolder"), null, folder.Path is null ? T("about.folder.off") : T("about.folder.open.tooltip"));
             open.Name = $"Open{index}";
             open.Disabled = folder.Path is null;
             if (folder.Path is { } path)

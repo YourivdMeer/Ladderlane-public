@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using FactorySim.Core;
 using FactorySim.Core.Diagnostics;
 using Godot;
 
@@ -54,7 +55,7 @@ public partial class Main
     }
 
     private void OnUnhandledException(object sender, UnhandledExceptionEventArgs args) =>
-        ReportCrash(args.ExceptionObject as Exception ?? new Exception(args.ExceptionObject?.ToString() ?? "onbekende fout"));
+        ReportCrash(args.ExceptionObject as Exception ?? new Exception(args.ExceptionObject?.ToString() ?? T("crash.unknown")));
 
     private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs args)
     {
@@ -80,8 +81,8 @@ public partial class Main
             GD.PrintErr($"Cannot write the crash file in {folder}: {e.Message}");
         }
 
-        GD.PrintErr($"FactorySim stopt door een fout: {error}");
-        CrashAlert(CrashReport.AlertText(file, folder), CrashReport.AlertTitle);
+        GD.PrintErr($"{AppInfo.Name} stopt door een fout: {error}");
+        CrashAlert(CrashReport.AlertText(file, folder), FactorySim.Core.Localization.Strings.Or("crash.title", CrashReport.AlertTitle));
         return file;
     }
 
@@ -89,7 +90,7 @@ public partial class Main
     private void ReportStartupFailure(string reason)
     {
         GD.PushError(reason);
-        CrashAlert(CrashReport.StartupText(reason, Native(LogFolder())), CrashReport.StartupTitle);
+        CrashAlert(CrashReport.StartupText(reason, Native(LogFolder())), FactorySim.Core.Localization.Strings.Or("crash.startup.title", CrashReport.StartupTitle));
     }
 
     /// <summary>Once a frame on the main thread: a new error goes to the status line with Details.</summary>

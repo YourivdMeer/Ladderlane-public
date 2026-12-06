@@ -29,6 +29,27 @@ public class CatalogFileTests
     }
 
     [Fact]
+    public void The_two_bends_list_the_parts_the_app_animates_and_the_roller_bend_names_its_roller_radius()
+    {
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(AppCopy));
+        JsonElement Find(string id) => document.RootElement.GetProperty("assets").EnumerateArray()
+            .Single(asset => asset.GetProperty("id").GetString() == id);
+
+        string[] Parts(JsonElement asset) => asset.GetProperty("parts").EnumerateArray().Select(part => part.GetString()!).ToArray();
+
+        JsonElement belt = Find("belt_conveyor_curved");
+        Assert.Contains("Belt", Parts(belt));
+        Assert.Contains("Curve_Static", Parts(belt));
+        Assert.False(belt.GetProperty("params").TryGetProperty("rollerRadius", out _));
+
+        JsonElement rollers = Find("roller_conveyor_curved");
+        string[] rollerParts = Parts(rollers);
+        Assert.Contains("Curve_Static", rollerParts);
+        Assert.Equal(33, rollerParts.Count(part => part.StartsWith("Roller_", StringComparison.Ordinal)));
+        Assert.True(rollers.GetProperty("params").GetProperty("rollerRadius").GetDouble() > 0.0);
+    }
+
+    [Fact]
     public void Every_asset_has_only_keys_the_app_reads()
     {
         using JsonDocument document = JsonDocument.Parse(File.ReadAllText(AppCopy));

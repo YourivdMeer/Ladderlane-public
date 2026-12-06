@@ -50,14 +50,14 @@ public class GvlExportTests
     }
 
     [Fact]
-    public void The_header_names_the_version_of_factorysim()
+    public void The_header_names_the_app_and_its_version()
     {
         IReadOnlyList<IoPoint> points = MvpPoints(out Scene scene);
 
         string text = GvlExport.ToSt(points, scene.Name);
 
         string header = text[..text.IndexOf("VAR_GLOBAL", StringComparison.Ordinal)];
-        Assert.Contains($"FactorySim {AppInfo.Version}", header);
+        Assert.Contains($"{AppInfo.Name} {AppInfo.Version}", header);
     }
 
     [Fact]

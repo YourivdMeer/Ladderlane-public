@@ -155,4 +155,43 @@ public class RobotControllerTests
         Assert.Equal(RobotAngles.Home, robot.Pose(0));
         Assert.False(robot.HasPose(16));
     }
+
+    [Fact]
+    public void A_light_item_is_held_and_a_heavy_one_gives_an_error_until_the_grip_goes_off()
+    {
+        RobotController robot = NewRobot();
+        Assert.Equal(3.0, robot.MaxLoad);
+
+        Assert.True(robot.TryHold(2.0));
+        Assert.False(robot.Error);
+
+        Assert.False(robot.TryHold(4.0));
+        Assert.True(robot.Error);
+
+        robot.Grip = false;
+        robot.Tick(Dt);
+        Assert.False(robot.Error);
+    }
+
+    [Fact]
+    public void A_valid_go_clears_the_load_error()
+    {
+        RobotController robot = NewRobot();
+        robot.TryHold(5.0);
+        Assert.True(robot.Error);
+
+        robot.Grip = true;
+        Go(robot, 1);
+
+        Assert.False(robot.Error);
+    }
+
+    [Fact]
+    public void The_maximum_load_can_be_set_and_an_item_of_exactly_that_mass_is_held()
+    {
+        var robot = new RobotController(RobotGeometry.Default, 100.0) { MaxLoad = 25.0 };
+
+        Assert.True(robot.TryHold(25.0));
+        Assert.False(robot.TryHold(25.5));
+    }
 }

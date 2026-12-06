@@ -35,6 +35,9 @@ public static class IoList
     /// <summary>Part name of the tags that belong to the simulator, not to a scene item.</summary>
     public const string SimulatorPart = "Simulator";
 
+    /// <summary>Part name of the tags of the operator panel elements (plan 42).</summary>
+    public const string PanelPart = "Operator panel";
+
     /// <summary>All tags in tag-map order, each with its owner.</summary>
     public static IReadOnlyList<IoPoint> Build(Scene scene, AssetCatalog catalog, IEnumerable<TagMapEntry> entries)
     {
@@ -52,15 +55,20 @@ public static class IoList
             }
         }
 
+        var panelNames = new HashSet<string>(scene.Panel.Elements.Select(element => element.Name), StringComparer.Ordinal);
         var points = new List<IoPoint>();
         foreach (TagMapEntry entry in entries)
         {
-            if (owners.TryGetValue(entry.Name, out (SceneItem Item, CatalogAsset Asset) owner))
+            if (panelNames.Contains(entry.Name) && !owners.ContainsKey(entry.Name))
+            {
+                points.Add(new IoPoint(entry, null, PanelPart, entry.Name, null));
+            }
+            else if (owners.TryGetValue(entry.Name, out (SceneItem Item, CatalogAsset Asset) owner))
             {
                 string signal = entry.Name.StartsWith(owner.Item.Name, StringComparison.Ordinal)
                     ? entry.Name[owner.Item.Name.Length..].Trim()
                     : entry.Name;
-                points.Add(new IoPoint(entry, owner.Item.Id, owner.Item.Name, signal, owner.Asset.Name));
+                points.Add(new IoPoint(entry, owner.Item.Id, owner.Item.Name, signal, AssetCatalog.DisplayName(owner.Asset)));
             }
             else
             {

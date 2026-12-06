@@ -9,7 +9,7 @@ namespace FactorySim.App;
 /// <summary>Plan 28: the version in the title bar, and the folders of the window Over.</summary>
 public partial class Main
 {
-    /// <summary>The title the window has now: "FactorySim &lt;version&gt; — &lt;scene&gt;".</summary>
+    /// <summary>The title the window has now: "Ladderlane &lt;version&gt; — &lt;scene&gt;".</summary>
     public string WindowTitle { get; private set; } = string.Empty;
 
     /// <summary>The window Over.</summary>
@@ -23,15 +23,16 @@ public partial class Main
         {
             WindowTitle = title;
             GetWindow().Title = title;
+            UpdatePlcWindowTitle();
         }
     }
 
     /// <summary>Own scenes, automatic copies (or "uit") and the log of Godot, as full paths.</summary>
     private IReadOnlyList<AboutDialog.Folder> AboutFolders() => new AboutDialog.Folder[]
     {
-        new("Eigen scènes", Native(ProjectSettings.GlobalizePath(ScenePaths.OwnFolder))),
-        new("Automatisch opgeslagen", _editor.AutosaveFolderPath() is { } autosave ? Native(autosave) : null),
-        new("Logbestanden", Native(LogFolder())),
+        new(T("about.folder.own"), Native(ProjectSettings.GlobalizePath(ScenePaths.OwnFolder))),
+        new(T("about.folder.autosave"), _editor.AutosaveFolderPath() is { } autosave ? Native(autosave) : null),
+        new(T("about.folder.logs"), Native(LogFolder())),
     };
 
     /// <summary>Backslashes on Windows, as Explorer writes them.</summary>

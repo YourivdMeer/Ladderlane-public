@@ -33,11 +33,29 @@ public static class SceneTags
     /// <summary>Parameter that gives a conveyor a second tag for running backwards (value 1); plan 12.</summary>
     public const string TwoWay = "twoWay";
 
+    /// <summary>Parameter of a pivot arm sorter: 0 = it stands left of the belt (looking along the travel) and pushes to the right, 1 = right of the belt and pushes to the left; plan 49. A setting, not a tag.</summary>
+    public const string Side = "side";
+
+    /// <summary>Parameter of a pivot arm sorter: the distance in metres between the pivot and the edge of the belt; plan 49.</summary>
+    public const string Gap = "gap";
+
+    /// <summary>Distance between the pivot of an arm sorter and the edge of the belt when the setting <see cref="Gap"/> is absent, in metres.</summary>
+    public const double DefaultGap = 0.1;
+
     /// <summary>Parameter that gives a pusher a bistable valve with a coil for out and one for in (value 1); plan 12.</summary>
     public const string Bistable = "bistable";
 
+    /// <summary>Parameter that gives a conveyor an analog tag for its speed, 0–100 % of its speed setting (value 1); plan 40.</summary>
+    public const string SpeedFromPlc = "speedFromPlc";
+
+    /// <summary>Parameter: seconds a belt with <see cref="SpeedFromPlc"/> takes for 0 to 100 % and back; 0 is at once (plan 40).</summary>
+    public const string RampTime = "rampTime";
+
     /// <summary>Conveyor with <see cref="TwoWay"/>: run backwards.</summary>
     public static string ConveyorReverse(string name) => name + " reverse";
+
+    /// <summary>Conveyor with <see cref="SpeedFromPlc"/>: how fast it runs, in percent of its speed setting.</summary>
+    public static string ConveyorSpeed(string name) => name + " speed";
 
     /// <summary>Pusher with <see cref="Bistable"/>: the coil that pulls it in.</summary>
     public static string PusherRetract(string name) => name + " retract";
@@ -151,6 +169,12 @@ public static class SceneTags
     /// <summary>Parameter: 1 lets the PLC jog a stacker crane instead of naming a target slot.</summary>
     public const string StackerJog = "jog";
 
+    /// <summary>Parameter: the slot of the stacker crane is one number (<see cref="StackerTargetInt"/>) instead of four bits (plan 44).</summary>
+    public const string StackerTargetNumber = "targetNumber";
+
+    /// <summary>Stacker crane with <see cref="StackerTargetNumber"/>: the slot number, 0 to 13, as one Int tag.</summary>
+    public static string StackerTargetInt(string itemName) => itemName + " target";
+
     public static string StackerForksLeft(string itemName) => itemName + " forks left";
 
     public static string StackerForksRight(string itemName) => itemName + " forks right";
@@ -214,6 +238,27 @@ public static class SceneTags
 
     /// <summary>Sensor: the gripper of a pick and place station touches or holds an item.</summary>
     public static string PickPlaceItem(string itemName) => itemName + " item";
+
+    /// <summary>Parameter: the position of the robot is one number (<see cref="RobotPositionInt"/>) instead of four bits (plan 44).</summary>
+    public const string RobotPositionNumber = "positionNumber";
+
+    /// <summary>Robot arm with <see cref="RobotPositionNumber"/>: the position number, 0 to 15, as one Int tag.</summary>
+    public static string RobotPositionInt(string itemName) => itemName + " pos";
+
+    /// <summary>Parameter: the robot can also go to a point X, Y, Z in millimetres (plan 44).</summary>
+    public const string RobotPointTarget = "pointTarget";
+
+    /// <summary>Robot arm with <see cref="RobotPointTarget"/>: the axis of the point, "x", "y" or "z" in millimetres, or "rz", the turn of the gripper in degrees.</summary>
+    public static string RobotPointAxis(string itemName, string axis) => itemName + " " + axis;
+
+    /// <summary>Robot arm with <see cref="RobotPointTarget"/>: a rising flank sends the gripper to the point (point-to-point).</summary>
+    public static string RobotGoPoint(string itemName) => itemName + " go point";
+
+    /// <summary>Robot arm with <see cref="RobotPointTarget"/>: a rising flank sends the gripper to the point along a straight line.</summary>
+    public static string RobotGoLine(string itemName) => itemName + " go line";
+
+    /// <summary>Parameter: speed of the gripper along a straight line at 100 percent, in millimetres per second (plan 44).</summary>
+    public const string RobotLineSpeed = "lineSpeed";
 
     /// <summary>Robot arm: bit of the position number; <paramref name="weight"/> is 1, 2, 4 or 8.</summary>
     public static string RobotPosition(string itemName, int weight) => itemName + " pos " + weight;
@@ -384,9 +429,17 @@ public static class SceneTags
                 }
                 else
                 {
-                    foreach (int weight in new[] { 1, 2, 4, 8 })
+                    if (item.Param(StackerTargetNumber, asset, 0.0) >= 0.5)
                     {
-                        yield return new TagDefinition(StackerTarget(item.Name, weight), TagDirection.Actuator);
+                        // The whole INT range on purpose: a number that does not exist must give error, not be clipped to a slot.
+                        yield return new TagDefinition(StackerTargetInt(item.Name), TagDirection.Actuator, TagKind.Int);
+                    }
+                    else
+                    {
+                        foreach (int weight in new[] { 1, 2, 4, 8 })
+                        {
+                            yield return new TagDefinition(StackerTarget(item.Name, weight), TagDirection.Actuator);
+                        }
                     }
 
                     yield return new TagDefinition(StackerGo(item.Name), TagDirection.Actuator);
@@ -427,13 +480,36 @@ public static class SceneTags
                 yield return new TagDefinition(ElevatorAtTop(item.Name), TagDirection.Sensor);
                 break;
             case AssetBehaviours.Robot:
-                foreach (int weight in new[] { 1, 2, 4, 8 })
+                if (item.Param(RobotPositionNumber, asset, 0.0) >= 0.5)
                 {
-                    yield return new TagDefinition(RobotPosition(item.Name, weight), TagDirection.Actuator);
+                    // The whole INT range on purpose: a position that does not exist must give error, not be clipped to one that does.
+                    yield return new TagDefinition(RobotPositionInt(item.Name), TagDirection.Actuator, TagKind.Int);
+                }
+                else
+                {
+                    foreach (int weight in new[] { 1, 2, 4, 8 })
+                    {
+                        yield return new TagDefinition(RobotPosition(item.Name, weight), TagDirection.Actuator);
+                    }
                 }
 
                 yield return new TagDefinition(RobotGo(item.Name), TagDirection.Actuator);
                 yield return new TagDefinition(RobotGrip(item.Name), TagDirection.Actuator);
+                if (item.Param(RobotPointTarget, asset, 0.0) >= 0.5)
+                {
+                    // Whole INT range: a point out of reach gives error, it is not clipped to one that is in reach.
+                    foreach (string axis in new[] { "x", "y", "z" })
+                    {
+                        yield return new TagDefinition(RobotPointAxis(item.Name, axis), TagDirection.Actuator, TagKind.Int, Unit: "mm");
+                    }
+
+                    // The turn of the gripper, in degrees (part D1).
+                    yield return new TagDefinition(RobotPointAxis(item.Name, "rz"), TagDirection.Actuator, TagKind.Int, Unit: "°");
+
+                    yield return new TagDefinition(RobotGoPoint(item.Name), TagDirection.Actuator);
+                    yield return new TagDefinition(RobotGoLine(item.Name), TagDirection.Actuator);
+                }
+
                 yield return new TagDefinition(RobotBusy(item.Name), TagDirection.Sensor);
                 yield return new TagDefinition(RobotAtPosition(item.Name), TagDirection.Sensor);
                 yield return new TagDefinition(RobotItem(item.Name), TagDirection.Sensor);
@@ -473,6 +549,13 @@ public static class SceneTags
             yield return new TagDefinition(ConveyorWeight(item.Name), TagDirection.Sensor, TagKind.Int, WeightScale, "kg", 0, short.MaxValue);
         }
 
+        // A belt that always runs has no tags, so it has no speed tag either (plan 40).
+        if (asset.Behaviour is AssetBehaviours.Conveyor or AssetBehaviours.Curve && item.Param(AlwaysOn, asset, 0.0) < 0.5 && item.Param(SpeedFromPlc, asset, 0.0) > 0.5)
+        {
+            yield return new TagDefinition(ConveyorSpeed(item.Name), TagDirection.Actuator, TagKind.Int, Unit: "%",
+                Min: 0, Max: ConveyorDrive.MaxSpeedPercent);
+        }
+
         if (asset.Behaviour == AssetBehaviours.LightArray)
         {
             yield return new TagDefinition(LightArrayCount(item.Name), TagDirection.Sensor, TagKind.Int,
@@ -485,14 +568,27 @@ public static class SceneTags
     /// <see cref="Scene.Tags"/> keep it, so a PLC project stays valid when items are added;
     /// new tags get the lowest free offset in their area.
     /// </summary>
-    public static IReadOnlyList<TagMapEntry> Build(Scene scene, AssetCatalog catalog)
+    public static IReadOnlyList<TagMapEntry> Build(Scene scene, AssetCatalog catalog) => BuildWithNotes(scene, catalog).Entries;
+
+    /// <summary>
+    /// <see cref="Build"/>, plus what had to change on its own (plan 43): own addresses that could not stay and variable
+    /// names that were replaced. A problem with an address never throws; a tag that two items would both get still does.
+    /// </summary>
+    public static TagAssignment BuildWithNotes(Scene scene, AssetCatalog catalog)
     {
-        var wanted = new List<TagDefinition>
+        var wanted = new List<TagDefinition>();
+        if (scene.PanelFixed)
         {
-            new(StartButton, TagDirection.Sensor),
-            new(StopButton, TagDirection.Sensor),
-        };
-        var seen = new HashSet<string>(wanted.Select(tag => tag.Name), StringComparer.Ordinal) { SimRunning, RunLamp, SimPaused, SimReset };
+            wanted.Add(new TagDefinition(StartButton, TagDirection.Sensor));
+            wanted.Add(new TagDefinition(StopButton, TagDirection.Sensor));
+        }
+
+        var seen = new HashSet<string>(wanted.Select(tag => tag.Name), StringComparer.Ordinal) { SimRunning, SimPaused, SimReset };
+        if (scene.PanelFixed)
+        {
+            seen.Add(RunLamp);
+        }
+
         foreach (SceneItem item in scene.Items)
         {
             CatalogAsset? asset = catalog.Find(item.Asset);
@@ -512,14 +608,29 @@ public static class SceneTags
             }
         }
 
+        foreach (PanelElement element in scene.Panel.Elements)
+        {
+            TagDefinition tag = element.Tag;
+            if (!seen.Add(tag.Name))
+            {
+                throw new SceneException($"Two items would both get the tag '{tag.Name}'. Rename one of them.");
+            }
+
+            wanted.Add(tag);
+        }
+
         wanted.Add(new TagDefinition(SimRunning, TagDirection.Sensor));
-        wanted.Add(new TagDefinition(RunLamp, TagDirection.Actuator));
+        if (scene.PanelFixed)
+        {
+            wanted.Add(new TagDefinition(RunLamp, TagDirection.Actuator));
+        }
+
         foreach (string name in OptionalSimTags.Where(scene.SimTags.Contains))
         {
             wanted.Add(new TagDefinition(name, TagDirection.Sensor));
         }
 
-        return Assign(wanted, scene.Tags);
+        return AssignWithNotes(wanted, scene.Tags);
     }
 
     /// <summary>
@@ -528,46 +639,219 @@ public static class SceneTags
     /// in holding and input registers. The kind, scale and range of an Int tag always come from
     /// <paramref name="wanted"/>, so they follow the part.
     /// </summary>
-    public static IReadOnlyList<TagMapEntry> Assign(IEnumerable<TagDefinition> wanted, IEnumerable<TagMapEntry> savedTags)
+    public static IReadOnlyList<TagMapEntry> Assign(IEnumerable<TagDefinition> wanted, IEnumerable<TagMapEntry> savedTags) =>
+        AssignWithNotes(wanted, savedTags).Entries;
+
+    /// <summary>
+    /// <see cref="Assign"/> in three rounds (plan 43): the saved addresses the user chose (<see cref="TagMapEntry.OwnAddress"/>), then
+    /// the other saved addresses, then the new tags on the lowest free offset. An own address that cannot stay (a second one on the
+    /// same place, outside <see cref="TagMap.MaxOffset"/>, in the wrong area) becomes automatic and is reported, never an exception.
+    /// The IEC address always follows the offset. A saved variable name and description stay with the tag; a variable name that
+    /// is taken (whatever the case) gets a new one, and every derived name is made unique with a number.
+    /// </summary>
+    public static TagAssignment AssignWithNotes(IEnumerable<TagDefinition> wanted, IEnumerable<TagMapEntry> savedTags)
     {
+        TagDefinition[] tags = wanted.ToArray();
         Dictionary<string, TagMapEntry> saved = savedTags
             .GroupBy(tag => tag.Name).ToDictionary(group => group.Key, group => group.First());
         var used = Enum.GetValues<ModbusArea>().ToDictionary(area => area, _ => new HashSet<int>());
+        var offsets = new int[tags.Length];
+        var own = new bool[tags.Length];
+        var placed = new bool[tags.Length];
+        var lost = new List<string>();
+        var demoted = new HashSet<int>();
 
-        // First pass: tags that keep their saved address.
-        var result = new List<TagMapEntry>();
-        var pending = new List<TagDefinition>();
-        foreach (TagDefinition tag in wanted)
+        // Round 1: the addresses the user chose.
+        for (int i = 0; i < tags.Length; i++)
         {
-            ModbusArea area = TagMap.AreaFor(tag.Direction, tag.Kind);
-            if (saved.TryGetValue(tag.Name, out TagMapEntry? entry) && entry.Direction == tag.Direction
-                && entry.Area == area && entry.Offset >= 0 && used[area].Add(entry.Offset))
+            ModbusArea area = TagMap.AreaFor(tags[i].Direction, tags[i].Kind);
+            if (!saved.TryGetValue(tags[i].Name, out TagMapEntry? entry) || entry.OwnAddress != true)
             {
-                result.Add(tag.Kind == TagKind.Int ? WithAnalogFields(entry, tag) : entry);
+                continue;
+            }
+
+            if (entry.Direction == tags[i].Direction && entry.Area == area && entry.Offset >= 0
+                && entry.Offset <= TagMap.MaxOffset(area) && used[area].Add(entry.Offset))
+            {
+                offsets[i] = entry.Offset;
+                own[i] = true;
+                placed[i] = true;
             }
             else
             {
-                pending.Add(tag);
+                lost.Add(tags[i].Name);
+                demoted.Add(i);
             }
         }
 
-        // Second pass: new tags take the lowest free offset.
-        foreach (TagDefinition tag in pending)
+        // Round 2: the other saved addresses, as before.
+        for (int i = 0; i < tags.Length; i++)
         {
-            ModbusArea area = TagMap.AreaFor(tag.Direction, tag.Kind);
+            ModbusArea area = TagMap.AreaFor(tags[i].Direction, tags[i].Kind);
+            if (!placed[i] && !demoted.Contains(i) && saved.TryGetValue(tags[i].Name, out TagMapEntry? entry)
+                && entry.Direction == tags[i].Direction && entry.Area == area && entry.Offset >= 0 && used[area].Add(entry.Offset))
+            {
+                offsets[i] = entry.Offset;
+                placed[i] = true;
+            }
+        }
+
+        // Round 3: the new tags and the ones that could not stay take the lowest free offset.
+        for (int i = 0; i < tags.Length; i++)
+        {
+            if (placed[i])
+            {
+                continue;
+            }
+
+            ModbusArea area = TagMap.AreaFor(tags[i].Direction, tags[i].Kind);
             int offset = 0;
             while (!used[area].Add(offset))
             {
                 offset++;
             }
 
-            var entry = new TagMapEntry(tag.Name, tag.Direction, area, offset, IecAddress(tag.Direction, tag.Kind, offset),
-                VariableName(tag.Direction, tag.Name));
-            result.Add(tag.Kind == TagKind.Int ? WithAnalogFields(entry, tag) : entry);
+            offsets[i] = offset;
         }
 
-        return result.OrderBy(tag => tag.Direction).ThenBy(tag => tag.Area).ThenBy(tag => tag.Offset).ToArray();
+        // The variable names: the saved ones that were made by the app claim their place first, then the names the user chose (a chosen
+        // name that clashes gives way), then the names made from the tag names.
+        var variables = new string?[tags.Length];
+        var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var changed = new List<string>();
+        foreach (bool chosen in new[] { false, true })
+        {
+            for (int i = 0; i < tags.Length; i++)
+            {
+                if (!saved.TryGetValue(tags[i].Name, out TagMapEntry? entry) || string.IsNullOrWhiteSpace(entry.Variable)
+                    || (entry.OwnVariable == true) != chosen)
+                {
+                    continue;
+                }
+
+                // A name the user chose must still be a valid identifier and no reserved word (plan 43, step 5).
+                if (chosen && IoAssignment.VariableProblem(entry.Variable) is not null)
+                {
+                    changed.Add(tags[i].Name);
+                }
+                else if (claimed.Add(entry.Variable))
+                {
+                    variables[i] = entry.Variable;
+                }
+                else
+                {
+                    changed.Add(tags[i].Name);
+                }
+            }
+        }
+
+        for (int i = 0; i < tags.Length; i++)
+        {
+            if (variables[i] is not null)
+            {
+                continue;
+            }
+
+            string name = VariableName(tags[i].Direction, tags[i].Name);
+            string candidate = name;
+            for (int number = 2; !claimed.Add(candidate); number++)
+            {
+                candidate = name + number.ToString(CultureInfo.InvariantCulture);
+            }
+
+            variables[i] = candidate;
+        }
+
+        var result = new List<TagMapEntry>();
+        for (int i = 0; i < tags.Length; i++)
+        {
+            TagDefinition tag = tags[i];
+            ModbusArea area = TagMap.AreaFor(tag.Direction, tag.Kind);
+            saved.TryGetValue(tag.Name, out TagMapEntry? entry);
+            TagMapEntry basis = entry is not null && entry.Direction == tag.Direction && entry.Area == area
+                ? entry
+                : new TagMapEntry(tag.Name, tag.Direction, area, offsets[i]);
+            TagMapEntry updated = basis with
+            {
+                Area = area,
+                Offset = offsets[i],
+                IecAddress = IecAddress(tag.Direction, tag.Kind, offsets[i]),
+                Variable = variables[i],
+                OwnAddress = own[i] ? true : null,
+                OwnVariable = entry?.OwnVariable == true && variables[i] == entry.Variable ? true : null,
+            };
+            result.Add(tag.Kind == TagKind.Int ? WithAnalogFields(updated, tag) : WithoutAnalogFields(updated));
+        }
+
+        return new TagAssignment(
+            result.OrderBy(tag => tag.Direction).ThenBy(tag => tag.Area).ThenBy(tag => tag.Offset).ToArray(),
+            lost,
+            changed);
     }
+
+    /// <summary>
+    /// Renames a part and moves its tags to the new names with their addresses (plan 43): the offset, an own address and a
+    /// chosen variable name stay; a variable name that was made from the old tag name is made from the new one when the map is built again.
+    /// Throws a <see cref="SceneException"/> when the name is empty or taken, and then changes nothing.
+    /// </summary>
+    public static void Rename(Scene scene, AssetCatalog catalog, string itemId, string newName)
+    {
+        SceneItem item = scene.Find(itemId) ?? throw new SceneException($"There is no item '{itemId}'.");
+        CatalogAsset? asset = catalog.Find(item.Asset);
+        TagDefinition[] oldTags = asset is null ? Array.Empty<TagDefinition>() : TagsOf(item, asset).ToArray();
+        SceneItem renamed = scene.Rename(itemId, newName);
+        if (asset is null || renamed.Name == item.Name)
+        {
+            return;
+        }
+
+        TagDefinition[] newTags = TagsOf(renamed, asset).ToArray();
+        if (newTags.Length != oldTags.Length)
+        {
+            return;
+        }
+
+        for (int i = 0; i < oldTags.Length; i++)
+        {
+            int index = scene.Tags.FindIndex(entry => entry.Name == oldTags[i].Name);
+            if (index < 0)
+            {
+                continue;
+            }
+
+            TagMapEntry entry = scene.Tags[index];
+            string? variable = IsDerivedVariable(entry, oldTags[i]) ? null : entry.Variable;
+            scene.Tags[index] = entry with { Name = newTags[i].Name, Variable = variable };
+        }
+    }
+
+    /// <summary>True when the variable of a tag is the name made from its tag name (with a number behind it when that was taken) and not one the user chose.</summary>
+    private static bool IsDerivedVariable(TagMapEntry entry, TagDefinition tag)
+    {
+        if (entry.OwnVariable == true)
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(entry.Variable))
+        {
+            return true;
+        }
+
+        string derived = VariableName(tag.Direction, tag.Name);
+        return entry.Variable.StartsWith(derived, StringComparison.OrdinalIgnoreCase)
+            && entry.Variable[derived.Length..].All(char.IsDigit);
+    }
+
+    /// <summary>A digital entry without the fields of an Int tag; a kind that was written as Bool stays.</summary>
+    private static TagMapEntry WithoutAnalogFields(TagMapEntry entry) => entry with
+    {
+        Kind = entry.Kind == TagKind.Bool ? TagKind.Bool : null,
+        Scale = null,
+        Unit = null,
+        Min = null,
+        Max = null,
+    };
 
     /// <summary>An entry with the kind, scale, unit and range of an Int tag; defaults are left out.</summary>
     private static TagMapEntry WithAnalogFields(TagMapEntry entry, TagDefinition tag) => entry with
@@ -583,7 +867,12 @@ public static class SceneTags
     public static IReadOnlyList<string> Problems(Scene scene, AssetCatalog catalog)
     {
         var problems = new List<string>();
-        var names = new HashSet<string>(StringComparer.Ordinal) { StartButton, StopButton, SimRunning, RunLamp, SimPaused, SimReset };
+        var names = new HashSet<string>(StringComparer.Ordinal) { SimRunning, SimPaused, SimReset };
+        if (scene.PanelFixed)
+        {
+            names.UnionWith(new[] { StartButton, StopButton, RunLamp });
+        }
+
         foreach (SceneItem item in scene.Items)
         {
             CatalogAsset? asset = catalog.Find(item.Asset);
@@ -615,7 +904,43 @@ public static class SceneTags
             }
         }
 
+        foreach (PanelElement element in scene.Panel.Elements)
+        {
+            if (!names.Add(element.Name))
+            {
+                problems.Add($"The tag '{element.Name}' would exist twice. Rename the panel element.");
+            }
+        }
+
         return problems;
+    }
+
+    /// <summary>The IEC address of an entry, from its offset.</summary>
+    internal static string IecAddress(TagMapEntry entry) =>
+        IecAddress(entry.Direction, entry.IsAnalog ? TagKind.Int : TagKind.Bool, entry.Offset);
+
+    /// <summary>
+    /// Numbers every address again, as in a new scene (plan 43): from 0 in the order of <see cref="Build"/>, no own addresses.
+    /// Variable names and descriptions stay. When the tags cannot be built the scene is left as it was.
+    /// </summary>
+    public static void Renumber(Scene scene, AssetCatalog catalog)
+    {
+        TagMapEntry[] original = scene.Tags.ToArray();
+        try
+        {
+            TagMapEntry[] cleared = original.Select(tag => tag with { Offset = -1, OwnAddress = null }).ToArray();
+            scene.Tags.Clear();
+            scene.Tags.AddRange(cleared);
+            IReadOnlyList<TagMapEntry> built = Build(scene, catalog);
+            scene.Tags.Clear();
+            scene.Tags.AddRange(built);
+        }
+        catch
+        {
+            scene.Tags.Clear();
+            scene.Tags.AddRange(original);
+            throw;
+        }
     }
 
     /// <summary>%IX0.2 for a bit, %IW2 for a word (Int tag).</summary>
@@ -631,7 +956,7 @@ public static class SceneTags
     }
 
     /// <summary>"At pusher" as a sensor becomes IO.iAtPusher.</summary>
-    private static string VariableName(TagDirection direction, string tagName)
+    internal static string VariableName(TagDirection direction, string tagName)
     {
         var name = new StringBuilder(direction == TagDirection.Sensor ? "IO.i" : "IO.o");
         bool upper = true;

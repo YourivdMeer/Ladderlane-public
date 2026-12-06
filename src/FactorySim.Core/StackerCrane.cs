@@ -56,6 +56,14 @@ public sealed class StackerCrane
 
     public bool Go { get; set; }
 
+    /// <summary>
+    /// The slot as one number (plan 44). When it is set, the crane uses it instead of the four bits; a number that does
+    /// not exist gives <see cref="Error"/> at the next go. Null means the bits decide.
+    /// </summary>
+    public int? TargetNumber { get; set; }
+
+    private int SelectedNumber => TargetNumber ?? StackerPositions.FromBits(Target1, Target2, Target4, Target8);
+
     // Commands, jog mode.
     public bool Left { get; set; }
 
@@ -93,7 +101,7 @@ public sealed class StackerCrane
     {
         get
         {
-            int number = StackerPositions.FromBits(Target1, Target2, Target4, Target8);
+            int number = SelectedNumber;
             return !Busy && _positions.TryGet(number, out double x, out double height)
                 && Math.Abs(X - x) <= Window && Math.Abs(PlatformHeight - height) <= Window;
         }
@@ -139,6 +147,7 @@ public sealed class StackerCrane
         Target2 = false;
         Target4 = false;
         Target8 = false;
+        TargetNumber = TargetNumber.HasValue ? 0 : null;
         Go = false;
         Left = false;
         Right = false;
@@ -155,7 +164,7 @@ public sealed class StackerCrane
     private void StartTrip()
     {
         Error = false;
-        int number = StackerPositions.FromBits(Target1, Target2, Target4, Target8);
+        int number = SelectedNumber;
         if (!_forks.AtMiddle || !_positions.TryGet(number, out double x, out double height))
         {
             Error = true;

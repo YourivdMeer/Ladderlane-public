@@ -20,7 +20,7 @@ public static class RobotPoses
             }
         }
 
-        throw new SceneException($"Een robot kent hoogstens {RobotController.MaxPosition} posities.");
+        throw new SceneException(Strings.Or("robot.err.max", "Een robot kent hoogstens {0} posities.", RobotController.MaxPosition));
     }
 
     public static IReadOnlyList<RobotPose> Overwrite(IReadOnlyList<RobotPose>? poses, int number, RobotAngles angles) =>
@@ -37,12 +37,12 @@ public static class RobotPoses
     {
         if (newNumber is < 1 or > RobotController.MaxPosition)
         {
-            throw new SceneException($"Een positie heeft een nummer van 1 tot {RobotController.MaxPosition}.");
+            throw new SceneException(Strings.Or("robot.err.range", "Een positie heeft een nummer van 1 tot {0}.", RobotController.MaxPosition));
         }
 
         if (newNumber != number && (poses ?? Array.Empty<RobotPose>()).Any(pose => pose.Number == newNumber))
         {
-            throw new SceneException($"Positie {newNumber} bestaat al.");
+            throw new SceneException(Strings.Or("robot.err.exists", "Positie {0} bestaat al.", newNumber));
         }
 
         return Change(poses, number, pose => pose with { Number = newNumber });
@@ -77,7 +77,7 @@ public static class RobotPoses
         IReadOnlyList<RobotPose> list = poses ?? Array.Empty<RobotPose>();
         if (list.All(pose => pose.Number != number))
         {
-            throw new SceneException($"Positie {number} bestaat niet.");
+            throw new SceneException(Strings.Or("robot.err.missing", "Positie {0} bestaat niet.", number));
         }
 
         return Sorted(list.Select(pose => pose.Number == number ? change(pose) : pose));
@@ -88,7 +88,7 @@ public static class RobotPoses
         name = name.Trim();
         if (name.Length == 0)
         {
-            throw new SceneException("Een positie heeft een naam nodig.");
+            throw new SceneException(Strings.Or("robot.err.name", "Een positie heeft een naam nodig."));
         }
 
         return name;

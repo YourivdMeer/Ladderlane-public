@@ -1,0 +1,44 @@
+Ladderlane — beta-voorwaarden / beta terms
+
+[Nederlands]
+
+Ladderlane 0.1.0-beta.1 is een beta: een vroege versie om te testen en feedback
+te geven.
+
+1. Om te leren en te oefenen. Ladderlane is bedoeld om PLC-programmeren te oefenen
+   zonder echte hardware. Gebruik het niet voor productie en koppel het nooit aan
+   een PLC die echte machines bestuurt.
+2. Licentie. Ladderlane valt onder de MIT-licentie (zie LICENSE). Je mag het
+   gebruiken, aanpassen en verspreiden, zolang de licentietekst erbij blijft.
+3. Geen garantie. De app is een beta en kan fouten bevatten. Je gebruikt hem op
+   eigen risico; de makers zijn niet aansprakelijk voor schade of verlies van
+   gegevens (zie ook LICENSE).
+4. Je gegevens. Ladderlane stuurt geen gegevens naar de makers of naar internet,
+   alleen naar de PLC die je zelf instelt. Scènes, instellingen en logs blijven op
+   je eigen pc.
+5. Feedback en fouten: via Issues op https://github.com/YourivdMeer/Ladderlane-public
+6. Merken. CODESYS is een merk van CODESYS GmbH; Factory I/O is een product van
+   Real Games. Ladderlane heeft geen band met hen en wordt niet door hen
+   ondersteund.
+
+[English]
+
+Ladderlane 0.1.0-beta.1 is a beta: an early version for testing and feedback.
+The app is in Dutch and English; choose the language under Help ▾ → Language.
+
+1. For learning and practice. Ladderlane is meant for practising PLC programming
+   without real hardware. Do not use it in production and never connect it to a
+   PLC that controls real machines.
+2. Licence. Ladderlane is released under the MIT licence (see LICENSE). You may
+   use, change and share it, as long as the licence text stays with it.
+3. No warranty. This is a beta and may contain bugs. You use it at your own risk;
+   the authors are not liable for any damage or loss of data (see also LICENSE).
+4. Your data. Ladderlane sends no data to the authors or to the internet, only
+   to the PLC you set up yourself. Scenes, settings and logs stay on your own PC.
+5. Feedback and bugs: through Issues at
+   https://github.com/YourivdMeer/Ladderlane-public
+6. Trademarks. CODESYS is a trademark of CODESYS GmbH; Factory I/O is a product of
+   Real Games. Ladderlane is not affiliated with or supported by them.
+
+De licenties van de software van derden staan in THIRD-PARTY-NOTICES.txt.
+The licences of third-party software are in THIRD-PARTY-NOTICES.txt.

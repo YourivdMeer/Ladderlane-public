@@ -13,7 +13,8 @@ namespace FactorySim.App;
 ///   --selftest=sort:20     sort 20 boxes on height
 ///   --selftest=soak:600    run the belt for 600 s of simulated time without pushing
 ///   --selftest=controls    pause, resume and reset, then the optional tags Sim paused and Sim reset
-///   --selftest=plc:50      sort under control of a Modbus server (--plc-port=5020), or of the built-in test PLC (--test-plc)
+///   --selftest=plc:50      sort under control of a Modbus server (--plc-port=5020), of the built-in test PLC (--test-plc),
+///                          or of an ST program in the built-in PLC (--st-plc[=path], plan 60)
 ///   --selftest=editor      design, save, open, export, import and run a scene
 ///   --selftest=line        a line with a bend and a stop
 ///   --selftest=panel       push buttons, emergency stop, selector, lamps, potentiometer, display and siren
@@ -31,8 +32,14 @@ namespace FactorySim.App;
 ///   --selftest=robot       six-axis robot arm: teach four positions, move four items between two belts, save and open
 ///   --selftest=stats       production figures: throughput, lead time, on-time, reset, tab Cijfers and its CSV
 ///   --selftest=bidir       a two-way belt back and forth, both outputs on, a bistable pusher with pulses and both coils on
+///   --selftest=speed       belts and a bend with a speed from the PLC (plan 40): percent, 0 %, forced number, ramp time, encoder
+///   --selftest=freeplace   placing on a grid or free (plan 41): a line off the grid, drag, paste, block, grid size, then 5 boxes over it
 ///   --selftest=decor       decor pieces with colliders: boxes on a platform, switchboard, column and stairs, a safeguard
 ///   --selftest=snap        belt, curve and belt clicked together with the editor (plan 17), then 10 boxes over them
+///   --selftest=sorterangle  the row of the wheel sorter at 30°, 60°, 75° and 45° on a 1.4 m deck: boxes cross the edge at the exit and run within 5 cm of its belt (plan 72)
+///   --selftest=bodyorder   the row of the 45° wheel sorter five times, each after another history of the scene (plan 71)
+///   --selftest=plcwin      programming window of the built-in PLC (plan 61): open, close, place, settings, key leak, embedded or native
+///   --selftest=operator    operator panel (plan 42): fixed tags off and on, elements in rows, operating, moving, undo, save, reset
 ///   --selftest=blocks      building blocks (plan 18): save a station as a block, place it twice, sort 10 boxes with the example
 ///   --selftest=api         test API (plan 21): tools/api/run_test.py drives the app against the fake PLC (--plc-port=5020)
 ///   --selftest=ui          window layout, tag table, I/O list, library, properties, undo, copy, overlap, welcome, crash report
@@ -121,6 +128,7 @@ public partial class SelfTest : Node
     private int _clampCycles;
     private double _clampWorst;
     private bool _stopChecked;
+    private Basis? _bendRollerBefore;
     private bool _stopHeld;
     private int _asmStep;
     private double _asmStepAt;
@@ -240,7 +248,7 @@ public partial class SelfTest : Node
     public override void _Ready()
     {
         GD.Print($"SELFTEST start mode={_mode} amount={_amount}");
-        if (_mode is "editor" or "line" or "panel" or "sorters" or "heavy" or "station" or "lift" or "palletizer" or "machining" or "crane" or "transport" or "sensors" or "assembly" or "robot" or "tank" or "ui")
+        if (_mode is "editor" or "line" or "panel" or "sorters" or "heavy" or "station" or "lift" or "palletizer" or "machining" or "crane" or "transport" or "sensors" or "assembly" or "robot" or "robotsize" or "tank" or "ui")
         {
             return;     // these tests drive design mode themselves, from _Process
         }
@@ -257,13 +265,17 @@ public partial class SelfTest : Node
             return;
         }
 
-        if (_mode is "stats" or "bidir" or "decor" or "snap" or "blocks" or "api")
+        if (_mode is "stats" or "bidir" or "speed" or "freeplace" or "decor" or "snap" or "bodyorder" or "sorterangle" or "blocks" or "api" or "operator" or "plcwin")
         {
             return;     // builds its line in design mode, from _Process
         }
 
         Main.Sim.Run();
-        if (_mode == "plc" && UseTestPlc)
+        if (_mode == "plc" && StPlcPath is not null)
+        {
+            StartStPlc();     // plan 60: an ST program in the built-in PLC
+        }
+        else if (_mode == "plc" && UseTestPlc)
         {
             // As a tester does it: the button in the PLC window.
             Main.Hud.TestPlcButton.EmitSignal(BaseButton.SignalName.Pressed);
@@ -293,6 +305,11 @@ public partial class SelfTest : Node
         }
 
         int removed = EndRemover.Count + LaneRemover.Count;
+        if (removed >= _amount && StPlcPath is not null && !RunStAfterSort())
+        {
+            return false;       // plan 60: Stop, pause and Step checks first
+        }
+
         if (removed >= _amount)
         {
             Main.StartOverride = false;
@@ -349,6 +366,26 @@ public partial class SelfTest : Node
             return;
         }
 
+        if (_mode == "speed")
+        {
+            if (!_reported && Main.Sim.IsRunning)
+            {
+                RunSpeedPhysics();
+            }
+
+            return;
+        }
+
+        if (_mode == "freeplace")
+        {
+            if (!_reported && Main.Sim.IsRunning)
+            {
+                RunFreePlacePhysics();
+            }
+
+            return;
+        }
+
         if (_mode == "decor")
         {
             if (!_reported && Main.Sim.IsRunning)
@@ -369,6 +406,26 @@ public partial class SelfTest : Node
             return;
         }
 
+        if (_mode == "bodyorder")
+        {
+            if (!_reported && Main.Sim.IsRunning)
+            {
+                RunBodyOrderPhysics();
+            }
+
+            return;
+        }
+
+        if (_mode == "sorterangle")
+        {
+            if (!_reported && Main.Sim.IsRunning)
+            {
+                RunSorterAnglePhysics();
+            }
+
+            return;
+        }
+
         if (_mode == "blocks")
         {
             if (!_reported && Main.Sim.IsRunning)
@@ -379,9 +436,18 @@ public partial class SelfTest : Node
             return;
         }
 
-        if (_mode == "api")
+        if (_mode is "api" or "plcwin")
         {
-            return;     // the PLC behind the API plays the line; the script drives the app
+            return;     // the PLC behind the API plays the line; the script drives the app (plcwin: its own phases report)
+        }
+
+        if (_mode == "plc" && StPlcPath is not null && _stpPhase > 0 && !_stpDone && !_reported)
+        {
+            RunStPhases();      // plan 60: these also run in pause
+            if (!_stpDone)
+            {
+                return;
+            }
         }
 
         if (_reported || !Main.Sim.IsRunning)
@@ -437,7 +503,7 @@ public partial class SelfTest : Node
             return;
         }
 
-        if (_mode == "robot")
+        if (_mode is "robot" or "robotsize")
         {
             RunRobotPlc();
             return;
@@ -552,6 +618,16 @@ public partial class SelfTest : Node
             RunBidirFrame();
         }
 
+        if (_mode == "speed" && !_reported)
+        {
+            RunSpeedFrame();
+        }
+
+        if (_mode == "freeplace" && !_reported)
+        {
+            RunFreePlaceFrame();
+        }
+
         if (_mode == "decor" && !_reported)
         {
             RunDecorFrame();
@@ -562,9 +638,29 @@ public partial class SelfTest : Node
             RunSnapFrame();
         }
 
+        if (_mode == "bodyorder" && !_reported)
+        {
+            RunBodyOrderFrame();
+        }
+
+        if (_mode == "sorterangle" && !_reported)
+        {
+            RunSorterAngleFrame();
+        }
+
         if (_mode == "blocks" && !_reported)
         {
             RunBlocksFrame();
+        }
+
+        if (_mode == "operator" && !_reported)
+        {
+            RunOperatorFrame();
+        }
+
+        if (_mode == "plcwin" && !_reported)
+        {
+            RunPlcWinFrame();
         }
 
         if (_mode == "api" && !_reported)
@@ -630,6 +726,11 @@ public partial class SelfTest : Node
         if (_mode == "robot" && !_reported)
         {
             RunRobot(delta);
+        }
+
+        if (_mode == "robotsize" && !_reported)
+        {
+            RunRobotSize(delta);
         }
 
         if (_mode == "tank" && !_reported)
@@ -1362,12 +1463,14 @@ public partial class SelfTest : Node
                 RunUiSettings();
                 RunUiSigns();
                 RunUiBranding();
+                RunUiUserData();
                 RunUiResources();
                 RunUiAbout();
                 RunUiWelcome();
                 RunUiHelpMenu();
                 RunUiCrash();
                 RunUiTestPlcFit();
+                RunUiIoAssign();
                 _controlsPhase = 5;
                 break;
 
@@ -1860,26 +1963,37 @@ public partial class SelfTest : Node
     }
 
     /// <summary>One step of the PLC program of the "crane" test: tags that are on, and what to wait for.</summary>
-    private sealed record CraneStep(string Label, string[] On, string[] WaitFor, string[] WaitNot, double MinTime, Func<bool[], bool>? Verify = null);
+    private sealed record CraneStep(string Label, string[] On, string[] WaitFor, string[] WaitNot, double MinTime, Func<bool[], bool>? Verify = null, int? Number = null,
+        (int X, int Y, int Z)? Point = null, int? Rz = null);
+
+    /// <summary>The third run of the "crane" test: the slot goes as one number on "Stacker crane target" (plan 44).</summary>
+    private bool _craneNumberRun;
+
+    /// <summary>The number the PLC program writes now; a step with a Number sets it.</summary>
+    private int _craneNumber;
 
     private const string CraneName = "Stacker crane";
 
     private static string CraneTag(string suffix) => CraneName + " " + suffix;
 
-    private static string[] CraneBits(int number) =>
-        new[] { 1, 2, 4, 8 }.Where(weight => (number & weight) != 0).Select(weight => CraneTag("target " + weight)).ToArray();
+    private bool _craneByNumber;
 
-    private static CraneStep CraneGo(int number, params string[] more) =>
-        new($"go {number}", CraneBits(number).Concat(more).Append(CraneTag("go")).ToArray(), Array.Empty<string>(), Array.Empty<string>(), 0.3);
+    private string[] CraneBits(int number) => _craneByNumber
+        ? Array.Empty<string>()
+        : new[] { 1, 2, 4, 8 }.Where(weight => (number & weight) != 0).Select(weight => CraneTag("target " + weight)).ToArray();
 
-    private static CraneStep CraneArrive(int number, params string[] more) =>
+    private CraneStep CraneGo(int number, params string[] more) =>
+        new($"go {number}", CraneBits(number).Concat(more).Append(CraneTag("go")).ToArray(), Array.Empty<string>(), Array.Empty<string>(), 0.3,
+            Number: _craneByNumber ? number : null);
+
+    private CraneStep CraneArrive(int number, params string[] more) =>
         new($"at {number}", CraneBits(number).Concat(more).ToArray(), new[] { CraneTag("at target") }, new[] { CraneTag("busy") }, 0.0);
 
-    private static CraneStep CraneForksOut(string side, params string[] more) =>
+    private CraneStep CraneForksOut(string side, params string[] more) =>
         new($"forks {side} out", more.Append(CraneTag("forks " + side)).ToArray(), new[] { CraneTag("forks " + side + " end") },
             Array.Empty<string>(), 0.0);
 
-    private static CraneStep CraneForksBack(Func<bool[], bool>? verify, params string[] more) =>
+    private CraneStep CraneForksBack(Func<bool[], bool>? verify, params string[] more) =>
         new("forks back", more, new[] { CraneTag("forks middle") }, Array.Empty<string>(), 0.0, verify);
 
     private static Vector3 CraneSlot(int number)
@@ -1960,12 +2074,16 @@ public partial class SelfTest : Node
                 && PalletOn(CraneSlot(1)) && PalletOn(CraneSlot(12))));
 
         // Errors: a slot that does not exist, and a go with the forks out. The crane must stay where it is.
-        plan.Add(new CraneStep("go 15", CraneBits(15).Append(CraneTag("go")).ToArray(), Array.Empty<string>(), Array.Empty<string>(), 0.6,
-            sensors => Sensor(sensors, CraneTag("error")) && !Sensor(sensors, CraneTag("busy")) && CraneStandsAt(1.5, 0.47)));
+        // With the number the slot 14 is tried as well; a number that does not exist gives error, whatever the value.
+        int missing = _craneByNumber ? 14 : 15;
+        plan.Add(new CraneStep($"go {missing}", CraneBits(missing).Append(CraneTag("go")).ToArray(), Array.Empty<string>(), Array.Empty<string>(), 0.6,
+            sensors => Sensor(sensors, CraneTag("error")) && !Sensor(sensors, CraneTag("busy")) && CraneStandsAt(1.5, 0.47),
+            _craneByNumber ? missing : null));
         plan.Add(CraneForksOut("right"));
         plan.Add(new CraneStep("go with the forks out", CraneBits(2).Append(CraneTag("go")).Append(right).ToArray(), Array.Empty<string>(),
             Array.Empty<string>(), 0.6,
-            sensors => Sensor(sensors, CraneTag("error")) && !Sensor(sensors, CraneTag("busy")) && CraneStandsAt(1.5, 0.47)));
+            sensors => Sensor(sensors, CraneTag("error")) && !Sensor(sensors, CraneTag("busy")) && CraneStandsAt(1.5, 0.47),
+            _craneByNumber ? 2 : null));
         plan.Add(CraneForksBack(null));
         return plan;
     }
@@ -2026,7 +2144,14 @@ public partial class SelfTest : Node
         }
 
         var on = new System.Collections.Generic.HashSet<string>(step?.On ?? Array.Empty<string>());
-        Main.Tags.ApplyActuators(Main.Tags.ActuatorNames.Select(on.Contains).ToArray());
+        if (step?.Number is { } number)
+        {
+            _craneNumber = number;
+        }
+
+        // One image for the bits and the number, like the link does (plan 44).
+        Main.Tags.ApplyActuatorImage(Main.Tags.ActuatorNames.Select(on.Contains).ToArray(),
+            Main.Tags.AnalogActuatorNames.Select(name => name == CraneTag("target") ? _craneNumber : 0).ToArray());
     }
 
     /// <summary>
@@ -2049,6 +2174,11 @@ public partial class SelfTest : Node
                 bool built = Editor.Place("stacker_crane", 0.0f, 0.0f) is not null;
                 Editor.SetSelectedParam("driveSpeed", 1.0);
                 Editor.SetSelectedParam("hoistSpeed", 0.8);
+                if (_craneNumberRun)
+                {
+                    Editor.SetSelectedParam(SceneTags.StackerTargetNumber, 1.0);
+                }
+
                 built = built && Editor.Place("rack", 0.0f, -1.5f) is not null
                     && Editor.Place("roller_conveyor_2m", -1.5f, 2.0f, 90.0f) is not null
                     && Editor.Place("emitter_pallet", -1.5f, 1.5f, 90.0f) is not null;
@@ -2058,9 +2188,15 @@ public partial class SelfTest : Node
                 Editor.SetSelectedParam(SceneTags.AlwaysOn, 1.0);
                 built = built && Editor.Place("remover_hood_1m4", 1.5f, 2.75f, 270.0f) is not null;
                 Editor.SetDesignMode(false);
-                string[] actuators = { "forks left", "forks right", "lift", "target 1", "target 2", "target 4", "target 8", "go" };
+                string[] actuators = _craneNumberRun
+                    ? new[] { "forks left", "forks right", "lift", "go" }
+                    : new[] { "forks left", "forks right", "lift", "target 1", "target 2", "target 4", "target 8", "go" };
                 string[] sensors = { "forks middle", "forks left end", "forks right end", "lifted", "load", "busy", "at target", "error" };
-                SortersCheck("built", built
+                _craneByNumber = _craneNumberRun;
+                _craneNumber = 0;
+                SortersCheck(_craneNumberRun ? "built (target as number)" : "built", built
+                    && (!_craneNumberRun || Main.Tags.AnalogActuatorNames.Contains(CraneTag("target"))
+                        && !Main.Tags.ActuatorNames.Contains(CraneTag("target 1")))
                     && actuators.All(suffix => Main.Tags.ActuatorNames.Contains(CraneTag(suffix)))
                     && sensors.All(suffix => Main.Tags.SensorNames.Contains(CraneTag(suffix)))
                     && Main.Tags.ActuatorNames.Contains("Emitter"));
@@ -2098,7 +2234,7 @@ public partial class SelfTest : Node
             case 3 when _wallClock >= 1001.0:
                 SortersCheck("reset", crane is { Load: false, Holding: false } && !crane.Logic.Busy && !crane.Logic.Error
                     && CraneStandsAt(-1.5, 0.47) && Main.CountBoxes().InScene == 0);
-                _controlsPhase = 4;
+                _controlsPhase = _craneNumberRun ? 6 : 4;
                 break;
 
             case 4:
@@ -2127,6 +2263,13 @@ public partial class SelfTest : Node
             }
 
             case 5 when _cranePlan is not null && _craneIndex >= _cranePlan.Count:
+                // Once more, now with the slot as one number (plan 44).
+                _craneNumberRun = true;
+                _wallClock = 0.0;
+                _controlsPhase = 0;
+                break;
+
+            case 6:
                 _reported = true;
                 GD.Print(_sortersOk ? "SELFTEST RESULT: PASS" : "SELFTEST RESULT: FAIL");
                 GetTree().Quit(_sortersOk ? 0 : 1);
@@ -2738,6 +2881,11 @@ public partial class SelfTest : Node
             case 2:
             {
                 SampleAligner();
+                if (_bendRollerBefore is null && _wallClock - _transportSince >= 8.0)
+                {
+                    _bendRollerBefore = RollerBend()?.FirstRollerBasis;
+                }
+
                 if (!_stopChecked && _wallClock - _transportSince >= 26.0)
                 {
                     // Just before the stop goes down: pallets stand against it and none has come through.
@@ -2775,6 +2923,14 @@ public partial class SelfTest : Node
                 SortersCheck("pallets over the roller bend", Lane(7) is { Count: >= 3 });
                 SortersCheck("roller stop holds a pallet and then lets it go", _stopHeld && Lane(8) is { Count: >= 1 });
                 SortersCheck("nothing on the floor", boxes.All(box => box.GlobalPosition.Y > 0.12f));
+
+                // Plan 45: the rollers of the bend turn, about the axis the model names (local X, which stays put).
+                CurveConveyor? rollerBend = RollerBend();
+                Basis after = rollerBend?.FirstRollerBasis ?? Basis.Identity;
+                bool turned = _bendRollerBefore is Basis before0 && rollerBend is { RollerCount: >= 20 }
+                    && before0.X.DistanceTo(after.X) < 1e-3f && before0.Y.DistanceTo(after.Y) > 0.05f;
+                GD.Print($"SELFTEST transport, roller bend: {rollerBend?.RollerCount} rollers, first roller turned about its axis={turned}");
+                SortersCheck("the rollers of the roller bend turn about their own axis", turned);
                 SaveScreenshot(suffix: "_passive");
                 _reported = true;
                 GD.Print(_sortersOk ? "SELFTEST RESULT: PASS" : "SELFTEST RESULT: FAIL");
@@ -2782,6 +2938,12 @@ public partial class SelfTest : Node
                 break;
             }
         }
+    }
+
+    private CurveConveyor? RollerBend()
+    {
+        string name = Main.Scene.Items.FirstOrDefault(item => item.Asset == "roller_conveyor_curved")?.Name ?? string.Empty;
+        return Main.View.Find<CurveConveyor>(name);
     }
 
     /// <summary>
@@ -3603,6 +3765,13 @@ public partial class SelfTest : Node
                 && LaneRemover.LowCount == 0
                 && stats is { Errors: 0 }
                 && (!UseTestPlc || Main.TestPlc is { SortedCount: > 0 });     // plan 29: really the built-in one
+            if (StPlcPath is not null)
+            {
+                bool stPass = StChecksPass(out string stSummary);
+                GD.Print($"SELFTEST ST PLC: {stSummary} -> {(stPass ? "ok" : "FAILED")}");
+                pass &= stPass;
+            }
+
             if (UseTestPlc)
             {
                 GD.Print($"SELFTEST test PLC: port={Main.TestPlc?.Port} sorted={Main.TestPlc?.SortedCount} scans={Main.TestPlc?.Scans}");

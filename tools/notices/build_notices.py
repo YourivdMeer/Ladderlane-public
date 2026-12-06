@@ -54,12 +54,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
-HEADER = """FactorySim - third-party notices
+HEADER = """Ladderlane - third-party notices
 
-FactorySim uses the software below. Each part keeps its own licence; the texts follow.
-FactorySim itself contains no code or assets of Factory I/O or CODESYS.
+Ladderlane uses the software below. Each part keeps its own licence; the texts follow.
+Ladderlane itself contains no code or assets of Factory I/O or CODESYS.
 CODESYS is a trademark of CODESYS GmbH. Factory I/O is a product of Real Games.
-FactorySim is not affiliated with, endorsed by or connected to CODESYS GmbH or Real Games.
+Ladderlane is not affiliated with, endorsed by or connected to CODESYS GmbH or Real Games.
 
 Contents
   1. Godot Engine {godot} (with the components it bundles, including Jolt Physics)

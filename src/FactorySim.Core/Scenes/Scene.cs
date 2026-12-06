@@ -47,7 +47,7 @@ public sealed class SceneException : Exception
 /// A scene (project): the placed assets plus the tag mapping to the PLC.
 /// Saved, exported and imported as one JSON file.
 /// </summary>
-public sealed class Scene
+public sealed partial class Scene
 {
     public const string Format = "factorysim-scene";
 
@@ -69,7 +69,15 @@ public sealed class Scene
     /// <summary>Floor sizes are rounded to this step, in metres.</summary>
     public const double FloorStep = 0.5;
 
-    public string Name { get; set; } = "Nieuwe scène";
+    /// <summary>The name of a new scene when no language file has one (the Dutch name Core always had).</summary>
+    public const string FallbackName = "Nieuwe scène";
+
+    /// <summary>The name a new scene gets, in the language of <paramref name="strings"/> (the UI language when null).</summary>
+    public static string NewName(Localization.Strings? strings = null) =>
+        (strings ?? Localization.Strings.Current).TOr("scene.new.name", FallbackName);
+
+    /// <summary>The name of the scene; a new scene is named in the UI language, a loaded one keeps the name in its file.</summary>
+    public string Name { get; set; } = NewName();
 
     /// <summary>Longest description of a scene, in characters.</summary>
     public const int MaxDescription = 400;
@@ -126,6 +134,43 @@ public sealed class Scene
         SimTags = SceneTags.OptionalSimTags.Where(wanted.Contains).ToArray();
     }
 
+    /// <summary>
+    /// Plan 42: true when the scene has the three fixed simulator tags (Start button, Stop button, Run lamp).
+    /// True for every file without a <c>panel</c> field; a new scene made in the editor starts with it off.
+    /// </summary>
+    public bool PanelFixed { get; private set; } = true;
+
+    /// <summary>
+    /// Switches the three fixed simulator tags on or off. Off frees their addresses on the next tag build.
+    /// Returns an error text (and changes nothing) when switching on while a part already has one of the three names.
+    /// </summary>
+    public string? SetPanelFixed(bool value, AssetCatalog catalog)
+    {
+        if (value == PanelFixed)
+        {
+            return null;
+        }
+
+        PanelFixed = value;
+        if (value)
+        {
+            try
+            {
+                SceneTags.Build(this, catalog);
+            }
+            catch (SceneException e)
+            {
+                PanelFixed = false;
+                System.Text.RegularExpressions.Match name = System.Text.RegularExpressions.Regex.Match(e.Message, "'([^']+)'");
+                return $"Rename '{(name.Success ? name.Groups[1].Value : "the part")}' first.";
+            }
+        }
+
+        return null;
+    }
+
+    internal void LoadPanelFixed(bool value) => PanelFixed = value;
+
     /// <summary>Tag mapping as last saved; <see cref="SceneTags.Build"/> keeps these offsets stable.</summary>
     public List<TagMapEntry> Tags { get; } = new();
 
@@ -133,16 +178,19 @@ public sealed class Scene
 
     public SceneItem? Find(string id) => Items.FirstOrDefault(item => item.Id == id);
 
-    /// <summary>Places an asset on the floor at (x, z), snapped to the grid, and returns the new item.</summary>
-    public SceneItem Add(CatalogAsset asset, double x, double z, double yaw = 0.0)
+    /// <summary>
+    /// Places an asset on the floor at (x, z), snapped to the grid (or, with <see cref="PlacementMode.Free"/>, to the
+    /// millimetre), and returns the new item.
+    /// </summary>
+    public SceneItem Add(CatalogAsset asset, double x, double z, double yaw = 0.0, PlacementMode mode = PlacementMode.Grid, double grid = GridStep)
     {
         if (!asset.IsPlaceable)
         {
             throw new SceneException($"Asset '{asset.Id}' cannot be placed in a scene.");
         }
 
-        var item = new SceneItem(NewId(asset.Id), asset.Id, UniqueName(DefaultName(asset)), Snap(x), asset.OriginHeight,
-            Snap(z), NormalizeYaw(yaw));
+        var item = new SceneItem(NewId(asset.Id), asset.Id, UniqueName(DefaultName(asset)), Placement.Align(x, mode, grid), asset.OriginHeight,
+            Placement.Align(z, mode, grid), NormalizeYaw(yaw));
         Items.Add(item);
         return item;
     }
@@ -151,8 +199,12 @@ public sealed class Scene
 
     // ---- groups: one operation on several items at once
 
-    /// <summary>The middle of the extent of the given items on the floor, on the grid. (0, 0) for none.</summary>
-    public (double X, double Z) Centre(IEnumerable<string> ids) => CentreOf(Members(ids));
+    /// <summary>
+    /// The middle of the extent of the given items on the floor, on the grid or, with <see cref="PlacementMode.Free"/>,
+    /// to the millimetre. (0, 0) for none.
+    /// </summary>
+    public (double X, double Z) Centre(IEnumerable<string> ids, PlacementMode mode = PlacementMode.Grid, double grid = GridStep) =>
+        CentreOf(Members(ids), mode, grid);
 
     /// <summary>
     /// Shifts the given items over the floor by exactly the same amount (to the millimetre), so items that were
@@ -190,11 +242,12 @@ public sealed class Scene
         Members(ids).ToArray().Select(source => PasteExact(source, source.X + dx, source.Z + dz)).ToArray();
 
     /// <summary>Adds copies of items (which need not be in the scene any more) so that the middle of the group lands at (x, z).</summary>
-    public IReadOnlyList<SceneItem> PasteMany(IReadOnlyList<SceneItem> sources, double x, double z)
+    public IReadOnlyList<SceneItem> PasteMany(IReadOnlyList<SceneItem> sources, double x, double z,
+        PlacementMode mode = PlacementMode.Grid, double grid = GridStep)
     {
-        (double cx, double cz) = CentreOf(sources);
-        double dx = Snap(x) - cx;
-        double dz = Snap(z) - cz;
+        (double cx, double cz) = CentreOf(sources, mode, grid);
+        double dx = Placement.Align(x, mode, grid) - cx;
+        double dz = Placement.Align(z, mode, grid) - cz;
         return sources.Select(source => PasteExact(source, source.X + dx, source.Z + dz)).ToArray();
     }
 
@@ -211,7 +264,7 @@ public sealed class Scene
         return Items.Where(item => set.Contains(item.Id)).ToArray();
     }
 
-    private static (double X, double Z) CentreOf(IEnumerable<SceneItem> items)
+    private static (double X, double Z) CentreOf(IEnumerable<SceneItem> items, PlacementMode mode = PlacementMode.Grid, double grid = GridStep)
     {
         SceneItem[] list = items.ToArray();
         if (list.Length == 0)
@@ -219,11 +272,20 @@ public sealed class Scene
             return (0.0, 0.0);
         }
 
-        return (Snap((list.Min(item => item.X) + list.Max(item => item.X)) / 2.0),
-            Snap((list.Min(item => item.Z) + list.Max(item => item.Z)) / 2.0));
+        return (Placement.Align((list.Min(item => item.X) + list.Max(item => item.X)) / 2.0, mode, grid),
+            Placement.Align((list.Min(item => item.Z) + list.Max(item => item.Z)) / 2.0, mode, grid));
     }
 
-    public SceneItem Move(string id, double x, double z) => Replace(id, item => item with { X = Snap(x), Z = Snap(z) });
+    public SceneItem Move(string id, double x, double z, PlacementMode mode = PlacementMode.Grid, double grid = GridStep) =>
+        Replace(id, item => item with { X = Placement.Align(x, mode, grid), Z = Placement.Align(z, mode, grid) });
+
+    /// <summary>Moves an item along X only (plan 41): Z stays exactly where it was, also when it is off the grid.</summary>
+    public SceneItem MoveX(string id, double x, PlacementMode mode = PlacementMode.Grid, double grid = GridStep) =>
+        Replace(id, item => item with { X = Placement.Align(x, mode, grid) });
+
+    /// <summary>Moves an item along Z only (plan 41): X stays exactly where it was, also when it is off the grid.</summary>
+    public SceneItem MoveZ(string id, double z, PlacementMode mode = PlacementMode.Grid, double grid = GridStep) =>
+        Replace(id, item => item with { Z = Placement.Align(z, mode, grid) });
 
     /// <summary>
     /// Puts an item at an exact place and angle, rounded to the millimetre instead of the grid. Clicking belts
@@ -278,8 +340,9 @@ public sealed class Scene
         return PasteExact(source, source.X + dx, source.Z + dz);
     }
 
-    /// <summary>Adds a copy of an item (which need not be in the scene any more) at a floor position on the grid.</summary>
-    public SceneItem Paste(SceneItem source, double x, double z) => PasteExact(source, Snap(x), Snap(z));
+    /// <summary>Adds a copy of an item (which need not be in the scene any more) at a floor position on the grid, or to the millimetre in Free.</summary>
+    public SceneItem Paste(SceneItem source, double x, double z, PlacementMode mode = PlacementMode.Grid, double grid = GridStep) =>
+        PasteExact(source, Placement.Align(x, mode, grid), Placement.Align(z, mode, grid));
 
     /// <summary>Adds a copy of an item at an exact floor position (to the millimetre), under a new id and name.</summary>
     private SceneItem PasteExact(SceneItem source, double x, double z)
@@ -438,7 +501,8 @@ public static class SceneSerializer
             scene.Tags.ToArray(),
             scene.Floor == Scene.DefaultFloor ? null : new[] { scene.Floor.Length, scene.Floor.Width },
             scene.SimTags.Count == 0 ? null : scene.SimTags.ToArray(),
-            scene.Description.Length == 0 ? null : scene.Description);
+            scene.Description.Length == 0 ? null : scene.Description,
+            scene.PanelFixed && scene.Panel.IsEmpty ? null : ToPanelDto(scene));
         return JsonSerializer.Serialize(file, AssetCatalog.JsonOptions) + "\n";
     }
 
@@ -456,7 +520,7 @@ public static class SceneSerializer
 
         if (file is null || (file.Format != Scene.Format && file.Format != Scene.LegacyFormat))
         {
-            throw new SceneException("This is not a FactorySim scene file.");
+            throw new SceneException($"This is not a {AppInfo.Name} scene file.");
         }
 
         if (file.Version > Scene.Version)
@@ -479,6 +543,9 @@ public static class SceneSerializer
         {
             scene.SetSimTags(file.SimTags);
         }
+
+        scene.LoadPanelFixed(file.Panel?.Fixed ?? true);
+        LoadPanel(scene, file.Panel);
 
         return scene;
     }
@@ -549,5 +616,61 @@ public static class SceneSerializer
     internal sealed record PoseDto(int Number, string? Name, double[]? Angles);
 
     private sealed record SceneFile(string? Format, int Version, string? Name, ItemDto[]? Items, TagMapEntry[]? Tags,
-        double[]? Floor = null, string[]? SimTags = null, string? Description = null);
+        double[]? Floor = null, string[]? SimTags = null, string? Description = null, PanelDto? Panel = null);
+
+    private sealed record PanelDto(bool? Fixed, PanelElementDto[][]? Rows = null);
+
+    private sealed record PanelElementDto(string? Id, string? Kind, string? Name, string? Label = null, string? Color = null,
+        int? Start = null, int? Decimals = null);
+
+    private static PanelDto ToPanelDto(Scene scene) => new(
+        scene.PanelFixed ? null : false,
+        scene.Panel.IsEmpty ? null : scene.Panel.NonEmptyRows.Select(row => row.Select(element => new PanelElementDto(
+            element.Id, element.Kind.ToString().ToLowerInvariant(), element.Name, element.Label, element.Color,
+            element.Start == 0 ? null : element.Start, element.Decimals == 0 ? null : element.Decimals)).ToArray()).ToArray());
+
+    private static void LoadPanel(Scene scene, PanelDto? panel)
+    {
+        if (panel?.Rows is null)
+        {
+            return;
+        }
+
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var rows = new List<List<PanelElement>>();
+        foreach (PanelElementDto[]? dtos in panel.Rows)
+        {
+            var row = new List<PanelElement>();
+            foreach (PanelElementDto dto in dtos ?? Array.Empty<PanelElementDto>())
+            {
+                if (string.IsNullOrWhiteSpace(dto.Id) || string.IsNullOrWhiteSpace(dto.Name))
+                {
+                    throw new SceneException("A panel element has no id or no name.");
+                }
+
+                if (!Enum.TryParse(dto.Kind, true, out PanelElementKind kind) || !Enum.IsDefined(kind))
+                {
+                    throw new SceneException($"Panel element '{dto.Name}' has an unknown kind '{dto.Kind}'.");
+                }
+
+                if (dto.Color is not null && !PanelColors.All.Contains(dto.Color))
+                {
+                    throw new SceneException($"Panel element '{dto.Name}' has an unknown colour '{dto.Color}'.");
+                }
+
+                if (!ids.Add(dto.Id) || !names.Add(dto.Name))
+                {
+                    throw new SceneException($"The panel has '{dto.Name}' or its id '{dto.Id}' twice.");
+                }
+
+                row.Add(new PanelElement(dto.Id, kind, dto.Name, dto.Label, dto.Color,
+                    Math.Clamp(dto.Start ?? 0, 0, KnobLogic.Maximum), Math.Clamp(dto.Decimals ?? 0, 0, DisplayText.MaxDecimals)));
+            }
+
+            rows.Add(row);
+        }
+
+        scene.Panel.Load(rows);
+    }
 }

@@ -1,4 +1,4 @@
-# FactorySim
+# Ladderlane
 
 Een lokale Windows-app met een 3D-fabrieksscène (emitter → band → photo-eye → pusher → remover en ruim honderd andere onderdelen) die je bestuurt met je eigen PLC-programma, zonder echte hardware. Bedoeld om te leren en te oefenen.
 
@@ -49,6 +49,6 @@ Zelftests en de volledige regressie (± 16 minuten): zie [docs/TESTING.md](docs/
 | Bekende problemen | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) |
 | Wijzigingen per versie | [WIJZIGINGEN.txt](WIJZIGINGEN.txt) |
 
-FactorySim valt onder de MIT-licentie, zie [LICENSE](LICENSE). De licenties van wat de app gebruikt (Godot met de onderdelen die het meeneemt, de .NET-runtime, NModbus) staan in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt); opnieuw maken met `py tools/notices/build_notices.py --godot "<Godot-exe>"`.
+Ladderlane valt onder de MIT-licentie, zie [LICENSE](LICENSE). De licenties van wat de app gebruikt (Godot met de onderdelen die het meeneemt, de .NET-runtime, NModbus) staan in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt); opnieuw maken met `py tools/notices/build_notices.py --godot "<Godot-exe>"`.
 
-CODESYS is een merk van CODESYS GmbH; Factory I/O is een product van Real Games. FactorySim heeft geen band met CODESYS GmbH of met Real Games en wordt niet door hen ondersteund.
+CODESYS is een merk van CODESYS GmbH; Factory I/O is een product van Real Games. Ladderlane heeft geen band met CODESYS GmbH of met Real Games en wordt niet door hen ondersteund.

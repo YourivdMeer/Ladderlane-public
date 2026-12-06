@@ -186,6 +186,20 @@ public sealed class TagStore
         }
     }
 
+    /// <summary>
+    /// Latches the actuator values that were stored after <see cref="EndTick"/> without publishing the sensors again. A link that
+    /// is scanned by the simulation itself (<see cref="Plc.ILockstepPlcLink"/>) calls this right after its scan, so the parts act
+    /// on the new outputs in the same tick.
+    /// </summary>
+    public void LatchActuators()
+    {
+        lock (_gate)
+        {
+            Array.Copy(_actuatorInbox, _actuatorLatched, _actuatorInbox.Length);
+            Array.Copy(_numberActuatorInbox, _numberActuatorLatched, _numberActuatorInbox.Length);
+        }
+    }
+
     /// <summary>Clears all values, for a scene reset. Forces stay in place.</summary>
     public void ResetValues()
     {
@@ -246,10 +260,31 @@ public sealed class TagStore
         CheckLength(numbers.Length, _numberActuatorInbox.Length, nameof(numbers));
         lock (_gate)
         {
-            for (int i = 0; i < numbers.Length; i++)
-            {
-                _numberActuatorInbox[i] = _numberActuators[i].Clip(numbers[i]);
-            }
+            StoreNumbersLocked(numbers);
+        }
+    }
+
+    /// <summary>
+    /// Stores the bool actuators and the Int actuators of one exchange under one lock (plan 44): a simulation tick never sees a
+    /// new go with the number of the exchange before, or the other way round. The link uses this; the separate calls stay for
+    /// sources that write from the simulation thread.
+    /// </summary>
+    public void ApplyActuatorImage(ReadOnlySpan<bool> values, ReadOnlySpan<int> numbers)
+    {
+        CheckLength(values.Length, _actuatorInbox.Length, nameof(values));
+        CheckLength(numbers.Length, _numberActuatorInbox.Length, nameof(numbers));
+        lock (_gate)
+        {
+            values.CopyTo(_actuatorInbox);
+            StoreNumbersLocked(numbers);
+        }
+    }
+
+    private void StoreNumbersLocked(ReadOnlySpan<int> numbers)
+    {
+        for (int i = 0; i < numbers.Length; i++)
+        {
+            _numberActuatorInbox[i] = _numberActuators[i].Clip(numbers[i]);
         }
     }
 

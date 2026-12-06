@@ -17,7 +17,7 @@ public partial class StatsView : VBoxContainer
     /// <summary>Real seconds between two refreshes.</summary>
     public const double RefreshSeconds = 0.25;
 
-    private static readonly CultureInfo Dutch = CultureInfo.GetCultureInfo("nl-NL");
+    private static CultureInfo Dutch => FactorySim.Core.Localization.Strings.Current.Culture;
 
     private readonly ProductionStats _stats;
     private readonly Func<IReadOnlyCollection<string>> _drivenTags;
@@ -50,14 +50,14 @@ public partial class StatsView : VBoxContainer
         bar.AddChild(_summary);
         _status = new Label { Modulate = Shell.Muted };
         bar.AddChild(_status);
-        bar.AddChild(Shell.MakeButton("Exporteer CSV", () => Export(), "Schrijft de cijfers als CSV-bestand naar stats.csv"));
+        bar.AddChild(Shell.MakeButton(T("tags.export.csv"), () => Export(), T("stats.export.tooltip")));
         AddChild(bar);
 
         var tables = new HBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
-        _removers = MakeTree(new[] { "Remover", "Aantal", "Per minuut", "Laatste 60 s", "Doorlooptijd gem.", "Kortst", "Langst" },
+        _removers = MakeTree(new[] { "Remover", T("stats.col.count"), T("stats.col.perminute"), T("stats.col.last60"), T("stats.col.leadtime"), T("stats.col.shortest"), T("stats.col.longest") },
             new[] { 180, 70, 90, 100, 130, 80, 80 });
         tables.AddChild(_removers);
-        _actuators = MakeTree(new[] { "Aangedreven onderdeel", "Aan", "Aan-tijd" }, new[] { 200, 90, 90 });
+        _actuators = MakeTree(new[] { T("stats.col.driven"), T("stats.col.on"), T("stats.col.ontime") }, new[] { 200, 90, 90 });
         tables.AddChild(_actuators);
         AddChild(tables);
     }
@@ -77,9 +77,8 @@ public partial class StatsView : VBoxContainer
     public void Refresh()
     {
         _sinceRefresh = 0.0;
-        _summary.Text = $"Looptijd {Seconds(_stats.RunTime)}   ·   gespawnd {_stats.EmittedCount}   ·   weggehaald {_stats.RemovedCount}"
-            + $"   ·   gevallen {_stats.FallenCount}   ·   {Number(_stats.PerMinute, "0.0")} per minuut"
-            + $" ({Number(_stats.PerMinuteWindow, "0.0")} in de laatste 60 s)";
+        _summary.Text = T("stats.summary", Seconds(_stats.RunTime), _stats.EmittedCount, _stats.RemovedCount,
+            _stats.FallenCount, Number(_stats.PerMinute, "0.0"), Number(_stats.PerMinuteWindow, "0.0"));
 
         _removers.Clear();
         TreeItem root = _removers.CreateItem();
@@ -124,7 +123,7 @@ public partial class StatsView : VBoxContainer
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            _status.Text = $"Export mislukt: {e.Message}";
+            _status.Text = T("export.failed", e.Message);
             return null;
         }
     }

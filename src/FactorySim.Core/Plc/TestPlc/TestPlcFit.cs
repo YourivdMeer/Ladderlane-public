@@ -1,3 +1,4 @@
+using FactorySim.Core.Scenes;
 using FactorySim.Core.Tags;
 
 namespace FactorySim.Core.Plc.TestPlc;
@@ -29,9 +30,9 @@ public sealed record TestPlcFit(IReadOnlyList<string> Problems)
     /// <summary>One Dutch sentence for a tooltip; empty when the map fits.</summary>
     public string Reason => Fits
         ? string.Empty
-        : "De test-PLC past alleen bij de MVP-scène (sorteren op hoogte). Deze scène wijkt af: "
+        : Strings.Or("testplc.fit.intro", "De test-PLC past alleen bij de MVP-scène (sorteren op hoogte). Deze scène wijkt af: ")
             + string.Join("; ", Problems.Take(4))
-            + (Problems.Count > 4 ? $"; en nog {Problems.Count - 4}" : string.Empty) + ".";
+            + (Problems.Count > 4 ? Strings.Or("testplc.fit.more", "; en nog {0}", Problems.Count - 4) : string.Empty) + ".";
 
     public static TestPlcFit Check(IEnumerable<TagMapEntry> entries)
     {
@@ -42,12 +43,25 @@ public sealed record TestPlcFit(IReadOnlyList<string> Problems)
             TagMapEntry? entry = list.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
             if (entry is null)
             {
-                problems.Add($"mist {name}");
+                problems.Add(Strings.Or("testplc.fit.missing", "mist {0}", name));
             }
             else if (entry.Area != area || entry.Offset != offset)
             {
-                problems.Add($"{name} staat op {Short(entry.Area)} {entry.Offset} in plaats van {Short(area)} {offset}");
+                problems.Add(Strings.Or("testplc.fit.moved", "{0} staat op {1} {2} in plaats van {3} {4}", name, Short(entry.Area), entry.Offset, Short(area), offset));
             }
+        }
+
+        // The test PLC has a fixed number of addresses per area; a scene that reaches further would drop the connection (plan 43).
+        foreach ((ModbusArea area, int count) in IoAssignment.Oversized(list, TestPlcServer.DefaultSize))
+        {
+            problems.Add(Strings.Or("testplc.fit.size", "{0} gaat tot {1}; de test-PLC heeft {2} adressen per gebied",
+                Short(area), count - 1, TestPlcServer.DefaultSize));
+        }
+
+        // A belt with a speed tag stands still for this program: it writes no input registers (plan 40).
+        if (list.Any(entry => string.Equals(entry.Name, "Conveyor speed", StringComparison.OrdinalIgnoreCase)))
+        {
+            problems.Add(Strings.Or("testplc.fit.speed", "{0} heeft Snelheid via PLC; de test-PLC schrijft geen snelheid", "Conveyor"));
         }
 
         return new TestPlcFit(problems);

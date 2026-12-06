@@ -769,28 +769,59 @@ def _tank(c, m):
     obj(c, m, "Level", level, location=(0, -1.012, 0.6), bevel=0.0)
 
 
-# Six-axis robot arm, own design in the style of the library, sized like a small arm with 0.58 m reach (the
-# source of the sizes is in docs/ASSETS.md). Modelled in the home pose: upper arm straight up, forearm forward
-# along +x, wrist bent so the tool points down. Every part is its own object, NOT parented into a chain, with
-# its origin on the joint it turns about and its axes along the world axes. The app places each part every
-# tick from the kinematics (RobotKinematics.Forward), so only the home pose and the origins matter:
+# Six-axis robot arms, own designs in the style of the library: a small arm with 0.58 m reach (the source of
+# its sizes is in docs/ASSETS.md) and two bigger ones with 1.39 m and 1.99 m reach. One builder draws all three
+# from a dict of sizes; the same dict gives the params in the catalogue, so model and kinematics cannot drift.
+# Modelled in the home pose: upper arm straight up, forearm forward along +x, wrist bent so the tool points
+# down. Every part is its own object, NOT parented into a chain, with its origin on the joint it turns about
+# and its axes along the world axes. The app places each part every tick from the kinematics
+# (RobotKinematics.Forward), so only the home pose and the origins matter:
 #   Base, Link_1   the foot (axis 1, vertical)              Link_4   the forearm axis, elbow_offset above axis 3
 #   Link_2         axis 2, base_height above the foot       Link_5   the wrist centre, forearm ahead of Link_4
 #   Link_3         axis 3, upper_arm above axis 2           Link_6   the flange, wrist_to_flange below the wrist
 # Axes 2, 3 and 5 run across the arm (Blender y, Godot -z), axis 4 along it (x), axes 1 and 6 vertically.
-# The rim of the suction cup is tool_length below the flange face. The foot stands on the pedestal; the app
-# stretches Pedestal in height to the pedestal setting, so it is a plain column.
+# The rim of the suction cup is tool_length below the flange face. The foot stands on the pedestal (the default
+# setting, so on the floor when that is 0); the app stretches Pedestal in height to the pedestal setting, so it
+# is a plain column from the floor up to pedestal_mesh (default: the pedestal setting).
 # Seen from the front (-y), the upper arm runs beside the shoulder on the -y side; from the elbow on everything
-# stays at y >= -ROBOT_CORE (bar the 4 mm axis 5 caps), so the forearm and the wrist swing past the upper arm.
+# stays at y >= -core (bar the axis 5 caps), so the forearm and the wrist swing past the upper arm.
+#
+# Sizes of a dict, in metres: base_height .. tool_length are the kinematics (RobotGeometry), pedestal the default
+# setting, speed (%), axis_speeds (degrees/s, axes 1..6; absent = the values in Core) and max_load (kg) go to the
+# params. The shape of the bigger arms: section scales the walls, motors and caps of the foot, the turret and the
+# arm; stack the heights in the foot and the turret (base_height is no longer 0.29 * section); wrist the wrist,
+# the fork around it and the flange (wrist_to_flange is shorter than in proportion); cup is the rim radius of
+# the suction cup and bellows the height of one bellows ring; heavy adds a gearbox to axis 2 and longer motors
+# on axes 2, 3 and 4, and a smoother tool. Absent, each takes the value of the small arm.
 ROBOT = dict(base_height=0.290, upper_arm=0.270, elbow_offset=0.070, forearm=0.302, wrist_to_flange=0.072,
-             tool_length=0.050, pedestal=0.75)
-ROBOT_ARM_Y = (-0.100, -0.040)       # the upper arm, across the arm
-ROBOT_CORE = 0.035                   # half-width of the shoulder side, elbow, forearm and wrist
+             tool_length=0.050, pedestal=0.75, speed=40.0, max_load=3.0)
+ROBOT_LARGE = dict(base_height=0.550, upper_arm=0.680, elbow_offset=0.120, forearm=0.700, wrist_to_flange=0.110,
+                   tool_length=0.080, pedestal=0.30, speed=40.0,
+                   axis_speeds=(200.0, 200.0, 200.0, 300.0, 300.0, 400.0), max_load=12.0,
+                   section=2.3, stack=1.9, wrist=1.8, cup=0.060, bellows=0.0075, heavy=True,
+                   pedestal_plates=(0.60, 0.42, 0.52))
+ROBOT_XL = dict(base_height=0.750, upper_arm=0.980, elbow_offset=0.170, forearm=1.000, wrist_to_flange=0.150,
+                tool_length=0.100, pedestal=0.00, speed=40.0,
+                axis_speeds=(130.0, 115.0, 120.0, 180.0, 180.0, 260.0), max_load=25.0,
+                section=3.1, stack=2.55, wrist=2.4, cup=0.080, bellows=0.009, heavy=True,
+                pedestal_mesh=0.30, pedestal_plates=(0.66, 0.56, 0.64))
+ROBOT_ARM_Y = (-0.100, -0.040)       # the upper arm, across the arm (times section)
+ROBOT_CORE = 0.035                   # half-width of the shoulder side, elbow, forearm and wrist (times section)
 
 
-def robot_joints():
-    """Origin of each part of robot_6axis in the home pose, in Blender axes (foot on the pedestal)."""
-    r = ROBOT
+def robot_params(r):
+    """The params of a robot asset in the catalogue, from the dict its model is built from."""
+    params = dict(baseHeight=r["base_height"], upperArm=r["upper_arm"], elbowOffset=r["elbow_offset"],
+                  forearm=r["forearm"], wristToFlange=r["wrist_to_flange"], toolLength=r["tool_length"],
+                  speed=r["speed"], pedestal=r["pedestal"])
+    for axis, speed in enumerate(r.get("axis_speeds", ()), start=1):
+        params["axis{}Speed".format(axis)] = speed
+    params["maxLoad"] = r["max_load"]
+    return params
+
+
+def robot_joints(r=ROBOT):
+    """Origin of each part of the robot arm in the home pose, in Blender axes (foot on the pedestal)."""
     foot = r["pedestal"]
     axis_2 = foot + r["base_height"]
     axis_3 = axis_2 + r["upper_arm"]
@@ -800,72 +831,99 @@ def robot_joints():
             "Link_5": (r["forearm"], 0.0, axis_4), "Link_6": (r["forearm"], 0.0, axis_4 - r["wrist_to_flange"])}
 
 
-def _robot_6axis(c, m):
-    r = ROBOT
-    joint = robot_joints()
-    arm_y0, arm_y1 = ROBOT_ARM_Y
-    core = ROBOT_CORE
-    axis_2, upper, kink = r["base_height"], r["upper_arm"], r["elbow_offset"]
-    forearm, flange, tool = r["forearm"], r["wrist_to_flange"], r["tool_length"]
-    assert tool > 0.04 and flange > 0.06, "the wrist and the cup below are drawn for these sizes"
+def _robot_arm(r):
+    """Builder of a robot arm asset from its dict of sizes (see above)."""
+    s = r.get("section", 1.0)
+    h = r.get("stack", 1.0)
+    w = r.get("wrist", 1.0)
+    heavy = r.get("heavy", False)
+    cup = r.get("cup", 0.021)
+    ring = r.get("bellows", 0.006)
+    tool_segments = 24 if heavy else 12
 
-    def pedestal(bm):                # floor to the foot: foot plate, column, top plate with its face at the foot
-        height = r["pedestal"]
-        box(bm, (0.34, 0.34, 0.02), (0, 0, 0.01), DARK)
-        box(bm, (0.22, 0.22, height - 0.04), (0, 0, height / 2), GREY)
-        box(bm, (0.30, 0.30, 0.02), (0, 0, height - 0.01), DARK)
+    def build(c, m):
+        joint = robot_joints(r)
+        arm_y0, arm_y1 = ROBOT_ARM_Y[0] * s, ROBOT_ARM_Y[1] * s
+        core = ROBOT_CORE * s
+        axis_2, upper, kink = r["base_height"], r["upper_arm"], r["elbow_offset"]
+        forearm, flange, tool = r["forearm"], r["wrist_to_flange"], r["tool_length"]
+        assert flange > 0.06 * w and tool > 0.012 * w + 4 * ring + 0.01, "the wrist and the cup do not fit"
+        assert axis_2 - 0.062 * s > 0.175 * h + 0.02, "the upper arm would sweep through the turret"
 
-    # Cylinders here have at least 10 segments: with fewer, the bevel (40 degrees) also cuts the side edges.
-    def base(bm):                    # fixed: foot plate, housing, bearing of axis 1, cable connectors at the back
-        corners = [(x, y) for x in (-0.075, 0.075) for y in (-0.075, 0.075)]
-        slab(bm, [p for x, y in corners for p in circle(x, y, 0.02, 12)], "Z", 0.0, 0.018, ORANGE)
-        cyl(bm, 0.085, 0.077, (0, 0, 0.0565), "Z", 20, ORANGE)         # housing, up to 0.095
-        cyl(bm, 0.078, 0.009, (0, 0, 0.0995), "Z", 20, DARK)           # bearing ring, 0.095 .. 0.104
-        box(bm, (0.035, 0.08, 0.05), (-0.0875, 0, 0.05), DARK)
-        for y in (-0.018, 0.018):
-            cyl(bm, 0.011, 0.014, (-0.112, y, 0.05), "X", 10, BLACK)
+        def pedestal(bm):            # floor to its top: foot plate, column, top plate with its face at the top
+            height = r.get("pedestal_mesh", r["pedestal"])
+            foot_plate, column, top_plate = r.get("pedestal_plates", (0.34, 0.22, 0.30))
+            box(bm, (foot_plate, foot_plate, 0.02), (0, 0, 0.01), DARK)
+            box(bm, (column, column, height - 0.04), (0, 0, height / 2), GREY)
+            box(bm, (top_plate, top_plate, 0.02), (0, 0, height - 0.01), DARK)
 
-    def link_1(bm):                  # turns about the vertical axis: turret, shoulder around axis 2, axis 2 motor
-        cyl(bm, 0.085, 0.07, (0, 0, 0.14), "Z", 20, ORANGE)            # 0.105 .. 0.175
-        slab(bm, circle(0, axis_2, 0.065) + [(-0.068, 0.15), (0.068, 0.15)], "Y", -core, 0.05, ORANGE)
-        cyl(bm, 0.048, 0.035, (0, 0.0675, axis_2), "Y", 16, DARK)      # on the +y side, 0.05 .. 0.085
+        # Cylinders here have at least 10 segments: with fewer, the bevel (40 degrees) also cuts the side edges.
+        # The heights in the comments are those of the small arm.
+        def base(bm):                # fixed: foot plate, housing, bearing of axis 1, cable connectors at the back
+            corners = [(x, y) for x in (-0.075 * s, 0.075 * s) for y in (-0.075 * s, 0.075 * s)]
+            slab(bm, [p for x, y in corners for p in circle(x, y, 0.02 * s, 12)], "Z", 0.0, 0.018 * h, ORANGE)
+            cyl(bm, 0.085 * s, 0.077 * h, (0, 0, 0.0565 * h), "Z", 20, ORANGE)     # housing, up to 0.095
+            cyl(bm, 0.078 * s, 0.009 * h, (0, 0, 0.0995 * h), "Z", 20, DARK)       # bearing ring, 0.095 .. 0.104
+            box(bm, (0.035 * s, 0.08 * s, 0.05 * h), (-0.0875 * s, 0, 0.05 * h), DARK)
+            for y in (-0.018 * s, 0.018 * s):
+                cyl(bm, 0.011 * s, 0.014 * s, (-0.112 * s, y, 0.05 * h), "X", 10, BLACK)
 
-    def link_2(bm):                  # upper arm beside the shoulder, axis 2 up to axis 3; caps on the outer face
-        slab(bm, circle(0, 0, 0.062) + circle(0, upper, 0.048), "Y", arm_y0, arm_y1, ORANGE)
-        cyl(bm, 0.042, 0.008, (0, arm_y0 - 0.004, 0), "Y", 16, DARK)
-        cyl(bm, 0.032, 0.008, (0, arm_y0 - 0.004, upper), "Y", 16, DARK)
+        def link_1(bm):              # turns about the vertical axis: turret, shoulder around axis 2, axis 2 motor
+            cyl(bm, 0.085 * s, 0.07 * h, (0, 0, 0.14 * h), "Z", 20, ORANGE)      # 0.105 .. 0.175
+            slab(bm, circle(0, axis_2, 0.065 * s) + [(-0.068 * s, 0.15 * h), (0.068 * s, 0.15 * h)], "Y", -core,
+                 0.05 * s, ORANGE)
+            cyl(bm, 0.048 * s, 0.035 * s, (0, 0.0675 * s, axis_2), "Y", 16, DARK)  # on the +y side, 0.05 .. 0.085
+            if heavy:                # motor behind the gearbox of axis 2, with an end cap
+                cyl(bm, 0.034 * s, 0.04 * s, (0, 0.105 * s, axis_2), "Y", 16, DARK)
+                cyl(bm, 0.026 * s, 0.008 * s, (0, 0.129 * s, axis_2), "Y", 16, GREY)
 
-    def link_3(bm):                  # elbow housing around axis 3, up to the forearm root; axis 4 motor at the back
-        slab(bm, circle(0, 0, 0.05) + [(-0.072, kink + 0.044), (0.052, kink + 0.044), (-0.072, 0.02)],
-             "Y", -core, 0.045, ORANGE)
-        cyl(bm, 0.03, 0.016, (-0.08, 0, kink), "X", 16, DARK)
-        cyl(bm, 0.034, 0.007, (0, 0.0485, 0), "Y", 16, DARK)           # cap of axis 3 on the +y face
+        def link_2(bm):              # upper arm beside the shoulder, axis 2 up to axis 3; caps on the outer face
+            slab(bm, circle(0, 0, 0.062 * s) + circle(0, upper, 0.048 * s), "Y", arm_y0, arm_y1, ORANGE)
+            cyl(bm, 0.042 * s, 0.008 * s, (0, arm_y0 - 0.004 * s, 0), "Y", 16, DARK)
+            cyl(bm, 0.032 * s, 0.008 * s, (0, arm_y0 - 0.004 * s, upper), "Y", 16, DARK)
+            if heavy:                # gearbox hub of axis 2, and the axis 3 motor on the outer face at the elbow
+                cyl(bm, 0.03 * s, 0.012 * s, (0, arm_y0 - 0.014 * s, 0), "Y", 16, GREY)
+                cyl(bm, 0.026 * s, 0.04 * s, (0, arm_y0 - 0.028 * s, upper), "Y", 16, DARK)
+                cyl(bm, 0.02 * s, 0.008 * s, (0, arm_y0 - 0.052 * s, upper), "Y", 16, GREY)
 
-    def link_4(bm):                  # forearm: turns about its length (x) and ends in a fork around axis 5
-        cyl(bm, 0.036, 0.008, (0.058, 0, 0), "X", 16, DARK)            # 0.054 .. 0.062, clear of the elbow
-        frustum(bm, 0.034, 0.027, 0.062, forearm - 0.087, "X", segments=16, mat=ORANGE)
-        box(bm, (0.04, 2 * core - 0.002, 0.054), (forearm - 0.077, 0, 0), ORANGE)
-        for side in (-1, 1):         # the prongs leave 2 mm on either side of the wrist
-            slab(bm, circle(forearm, 0, 0.03, 16) + [(forearm - 0.067, -0.027), (forearm - 0.067, 0.027)], "Y",
-                 side * 0.022, side * (core - 0.001), ORANGE)
-            cyl(bm, 0.018, 0.005, (forearm, side * (core + 0.0015), 0), "Y", 12, DARK)
+        def link_3(bm):              # elbow housing around axis 3, up to the forearm root; axis 4 motor at the back
+            slab(bm, circle(0, 0, 0.05 * s) + [(-0.072 * s, kink + 0.044 * s), (0.052 * s, kink + 0.044 * s),
+                                                (-0.072 * s, 0.02 * s)], "Y", -core, 0.045 * s, ORANGE)
+            cyl(bm, 0.03 * s, 0.016 * s, (-0.08 * s, 0, kink), "X", 16, DARK)
+            cyl(bm, 0.034 * s, 0.007 * s, (0, 0.0485 * s, 0), "Y", 16, DARK)     # cap of axis 3 on the +y face
+            if heavy:                # the axis 4 motor reaches further back, with an end cap
+                cyl(bm, 0.026 * s, 0.04 * s, (-0.108 * s, 0, kink), "X", 16, DARK)
+                cyl(bm, 0.02 * s, 0.008 * s, (-0.132 * s, 0, kink), "X", 16, GREY)
 
-    def link_5(bm):                  # wrist: turns about axis 5 between the prongs; neck down towards the flange
-        cyl(bm, 0.027, 0.04, (0, 0, 0), "Y", 16, ORANGE)
-        cyl(bm, 0.02, flange - 0.018, (0, 0, -(flange - 0.018) / 2), "Z", 16, ORANGE)
-        cyl(bm, 0.023, 0.008, (0, 0, -(flange - 0.014)), "Z", 16, DARK)   # bearing of axis 6, 2 mm above Link_6
+        def link_4(bm):              # forearm: turns about its length (x) and ends in a fork around axis 5
+            cyl(bm, 0.036 * s, 0.008 * s, (0.058 * s, 0, 0), "X", 16, DARK)      # 0.054 .. 0.062, clear of the elbow
+            frustum(bm, 0.034 * s, 0.027 * w, 0.062 * s, forearm - 0.087 * w, "X", segments=16, mat=ORANGE)
+            box(bm, (0.04 * w, 2 * core - 0.002 * s, 0.054 * w), (forearm - 0.077 * w, 0, 0), ORANGE)
+            for side in (-1, 1):     # the prongs leave 2 mm (times wrist) on either side of the wrist
+                slab(bm, circle(forearm, 0, 0.03 * w, 16) + [(forearm - 0.067 * w, -0.027 * w),
+                                                              (forearm - 0.067 * w, 0.027 * w)], "Y",
+                     side * 0.022 * w, side * (core - 0.001 * s), ORANGE)
+                cyl(bm, 0.018 * w, 0.005 * s, (forearm, side * (core + 0.0015 * s), 0), "Y", 12, DARK)
 
-    def link_6(bm):                  # flange disc (its face at the origin), adapter, bellows and suction cup
-        cyl(bm, 0.02, 0.008, (0, 0, 0.004), "Z", 16, STEEL)
-        cyl(bm, 0.015, 0.012, (0, 0, -0.006), "Z", 12, DARK)
-        for i, radius in enumerate((0.012, 0.0145, 0.012, 0.0145)):
-            cyl(bm, radius, 0.006, (0, 0, -0.015 - 0.006 * i), "Z", 12, BLUE)
-        frustum(bm, 0.011, 0.021, -0.036, -tool, "Z", segments=12, mat=BLUE)    # the rim ends exactly at -tool
+        def link_5(bm):              # wrist: turns about axis 5 between the prongs; neck down towards the flange
+            cyl(bm, 0.027 * w, 0.04 * w, (0, 0, 0), "Y", 16, ORANGE)
+            cyl(bm, 0.02 * w, flange - 0.018 * w, (0, 0, -(flange - 0.018 * w) / 2), "Z", 16, ORANGE)
+            cyl(bm, 0.023 * w, 0.008 * w, (0, 0, -(flange - 0.014 * w)), "Z", 16, DARK)  # bearing of axis 6
 
-    for name, build, bevel in (("Pedestal", pedestal, 0.004), ("Base", base, 0.003), ("Link_1", link_1, 0.004),
-                               ("Link_2", link_2, 0.004), ("Link_3", link_3, 0.004), ("Link_4", link_4, 0.003),
-                               ("Link_5", link_5, 0.0), ("Link_6", link_6, 0.0)):
-        obj(c, m, name, build, location=joint[name], bevel=bevel)
+        def link_6(bm):              # flange disc (its face at the origin), adapter, bellows and suction cup
+            cyl(bm, 0.02 * w, 0.008 * w, (0, 0, 0.004 * w), "Z", max(16, tool_segments), STEEL)
+            cyl(bm, 0.015 * w, 0.012 * w, (0, 0, -0.006 * w), "Z", tool_segments, DARK)
+            top = 0.012 * w          # the bellows hang under the adapter
+            for i, radius in enumerate((0.012 * w, 0.0145 * w, 0.012 * w, 0.0145 * w)):
+                cyl(bm, radius, ring, (0, 0, -(top + ring / 2) - ring * i), "Z", tool_segments, BLUE)
+            frustum(bm, 0.011 * w, cup, -(top + 4 * ring), -tool, "Z", segments=tool_segments, mat=BLUE)  # rim at -tool
+
+        for name, part, bevel in (("Pedestal", pedestal, 0.004), ("Base", base, 0.003), ("Link_1", link_1, 0.004),
+                                  ("Link_2", link_2, 0.004), ("Link_3", link_3, 0.004), ("Link_4", link_4, 0.003),
+                                  ("Link_5", link_5, 0.0), ("Link_6", link_6, 0.0)):
+            obj(c, m, name, part, location=joint[name], bevel=bevel * s)
+
+    return build
 
 
 STATIONS = [
@@ -900,8 +958,10 @@ STATIONS = [
           pushStroke=PALLETIZER["push_stroke"], pushSpeed=0.4, leafStroke=PALLETIZER["leaf_stroke"], leafSpeed=1.0),
     asset("tank", "stations", "Tank", _tank, behaviour="tank", height=3.0, diameter=2.0, maxInflow=0.2,
           maxOutflow=0.2),
-    asset("robot_6axis", "stations", "Robotarm 6 assen", _robot_6axis, behaviour="robot",
-          baseHeight=ROBOT["base_height"], upperArm=ROBOT["upper_arm"], elbowOffset=ROBOT["elbow_offset"],
-          forearm=ROBOT["forearm"], wristToFlange=ROBOT["wrist_to_flange"], toolLength=ROBOT["tool_length"],
-          speed=40.0, pedestal=ROBOT["pedestal"]),
+    asset("robot_6axis", "stations", "Robotarm 6 assen", _robot_arm(ROBOT), behaviour="robot",
+          **robot_params(ROBOT)),
+    asset("robot_6axis_large", "stations", "Robotarm 6 assen groot", _robot_arm(ROBOT_LARGE), behaviour="robot",
+          **robot_params(ROBOT_LARGE)),
+    asset("robot_6axis_xl", "stations", "Robotarm 6 assen extra groot", _robot_arm(ROBOT_XL), behaviour="robot",
+          **robot_params(ROBOT_XL)),
 ]

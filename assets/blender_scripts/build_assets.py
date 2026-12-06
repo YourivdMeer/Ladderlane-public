@@ -5,7 +5,14 @@ From the repo root:
     blender --background --factory-startup --python assets/blender_scripts/build_assets.py
 
 Options after "--":
-    --only=<id>[,<id>...]   rebuild just these assets (the catalogue then lists only those)
+    --only=<id>[,<id>...]   rebuild and export just these assets, with their palette thumbnails. It
+                            writes no catalogue, no .blend and no contact sheets: a sheet built from a
+                            few assets would replace the sheet of the whole category.
+    --sheets-only[=<category>[,<category>...]]
+                            only the contact sheets, of every category or of the ones named. The whole
+                            library is built in memory, as a full build does, but nothing else is
+                            written: no .glb, no catalogue, no thumbnails, no .blend. Use it after
+                            --only, or when a sheet is out of date.
     --no-thumbnails         skip thumbnails and contact sheets
 
 Output:
@@ -13,7 +20,7 @@ Output:
     assets/library/<category>/<id>.glb     the library
     assets/library/catalog.json            what is in the library and how each asset behaves
     src/FactorySim.App/models, library     copies Godot imports, plus 128 px palette thumbnails
-    docs/assets-preview/library_*.png      one contact sheet per category
+    docs/assets-preview/library_*.png      one contact sheet per category (full build or --sheets-only)
     assets/source/factorysim_assets.blend  Blender source
 
 The generator is split into modules (assets/blender_scripts/fslib):
@@ -48,6 +55,13 @@ CATEGORIES = [
     ("simulation", "Simulation"),
 ]
 
+# Contact sheets: the behaviours that go first on a category's sheet. A sheet is filled in rows of at
+# most 13 m from the front, in catalogue order, so a tall asset in a front row can hide a small one
+# in a row behind it. In catalogue order the robot arms, the smallest stations, stood behind the
+# rack. The sort is stable: the other assets keep their catalogue order, and the sheets of the
+# categories not named here do not change.
+SHEET_FIRST = {"stations": {"robot"}}
+
 # The models built for the MVP scene keep their files; this is their library metadata.
 # internal = used by other parts, not offered in the palette.
 MVP_META = {
@@ -79,11 +93,19 @@ LIBRARY = (parts_transport.ITEMS + parts_transport.LIGHT_LOAD + parts_transport.
 
 
 def bounds(collection):
-    """Bounding box of an asset in Godot axes (x, y up, z = -Blender y)."""
-    corners = [obj.matrix_world @ Vector(c) for obj in collection.objects for c in obj.bound_box]
+    """Bounding box of an asset in Godot axes (x, y up, z = -Blender y), from its vertices in world
+    space. (The corners of each object's own box would stick out for an object that is turned, such
+    as the tilted conical rollers of the roller bend.)"""
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    corners = []
+    for obj in collection.objects:
+        evaluated = obj.evaluated_get(depsgraph)
+        mesh = evaluated.to_mesh()
+        corners.extend(obj.matrix_world @ v.co for v in mesh.vertices)
+        evaluated.to_mesh_clear()
     low = [min(c[i] for c in corners) for i in range(3)]
     high = [max(c[i] for c in corners) for i in range(3)]
-    r = lambda v: round(v, 4)  # noqa: E731
+    r = lambda v: round(v, 4) + 0.0  # noqa: E731  (+ 0.0 turns -0.0 into 0.0)
     return ([r(low[0]), r(low[2]), r(-high[1])], [r(high[0]), r(high[2]), r(-low[1])])
 
 
@@ -114,7 +136,10 @@ def entry(asset_id, collection, category, name, behaviour, origin_height, params
     return result
 
 
-def build_library(only=None):
+def build_library(only=None, export=True):
+    """Builds the assets (all, or the ids in only) and returns the scene and their catalogue entries.
+    export=False keeps everything in memory: no .glb is written (object names then stay short, which
+    the contact sheets do not depend on)."""
     scene = base.get_scene()
     materials = kit.extend_materials(base.build_materials())
     catalogue = []
@@ -127,7 +152,8 @@ def build_library(only=None):
         builder(collection, materials)
         bpy.context.view_layer.update()
         triangles = base.triangle_count(collection)
-        base.export_asset(scene, collection, asset_id)
+        if export:
+            base.export_asset(scene, collection, asset_id)
         catalogue.append(entry(asset_id, collection, meta["category"], meta["name"], meta.get("behaviour"),
                                meta.get("origin_height", 0.0), meta.get("params", {}), meta.get("internal", False),
                                True, triangles))
@@ -139,7 +165,8 @@ def build_library(only=None):
         a.build(collection, materials)
         bpy.context.view_layer.update()
         triangles = base.triangle_count(collection)
-        base.export_asset(scene, collection, a.id, category=a.category)
+        if export:
+            base.export_asset(scene, collection, a.id, category=a.category)
         catalogue.append(entry(a.id, collection, a.category, a.name, a.behaviour, a.origin_height,
                                dict(a.params), False, False, triangles, a.emits, a.colliders))
     return scene, catalogue
@@ -159,17 +186,45 @@ def write_catalogue(catalogue):
             handle.write(text)
 
 
+def compare_with_catalogue(catalogue):
+    """--sheets-only writes no catalogue: print where the library built in memory differs from the
+    catalog.json on disk (ids, category, size), so a sheet that does not match it is noticed."""
+    path = os.path.join(base.LIBRARY_DIR, "catalog.json")
+    with open(path, encoding="utf-8") as handle:
+        on_disk = {a["id"]: a for a in json.load(handle)["assets"]}
+    built = {a["id"]: a for a in catalogue}
+    differences = {
+        "missing_on_disk": sorted(set(built) - set(on_disk)),
+        "missing_in_build": sorted(set(on_disk) - set(built)),
+        "changed": sorted(i for i in set(built) & set(on_disk)
+                          if built[i]["category"] != on_disk[i]["category"]
+                          or any(abs(a - b) > 0.001 for a, b in zip(built[i]["size"], on_disk[i]["size"]))),
+    }
+    print("FACTORYSIM_SHEETS_VS_CATALOGUE " + json.dumps(differences, sort_keys=True))
+
+
 def render_thumbnails(catalogue):
     folder = os.path.join(base.ENGINE_LIBRARY_DIR, "thumbs")
     for item in catalogue:
         base.render_thumbnail(item["id"], size=128, path=os.path.join(folder, item["id"] + ".png"))
 
 
-def render_contact_sheets(scene, catalogue):
-    """One picture per category with its assets side by side, for reviewing the library."""
+def render_contact_sheets(scene, catalogue, categories=None):
+    """One picture per category with its assets side by side, for reviewing the library: rows of at
+    most 13 m, the first row in front, in catalogue order except for the behaviours in SHEET_FIRST.
+    categories: the category ids to render; None renders them all."""
+    # The thumbnail pass normally sets up the camera (lens), sun, world and render settings; do it
+    # here as well, so the sheets come out the same without that pass (--sheets-only).
+    base.frame_asset(catalogue[0]["id"])
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
     camera = bpy.data.objects["FS_ThumbCamera"]
     for category, _name in CATEGORIES:
+        if categories is not None and category not in categories:
+            continue
         items = [i for i in catalogue if i["category"] == category]
+        first = SHEET_FIRST.get(category, set())
+        items.sort(key=lambda i: i["behaviour"] not in first)
         if not items:
             continue
         moved = []
@@ -227,18 +282,35 @@ def render_contact_sheets(scene, catalogue):
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     only = None
+    sheets = None           # None: no --sheets-only; an empty set: every category
     for arg in args:
         if arg.startswith("--only="):
             only = set(arg[len("--only="):].split(","))
+        elif arg == "--sheets-only":
+            sheets = set()
+        elif arg.startswith("--sheets-only="):
+            sheets = set(arg[len("--sheets-only="):].split(","))
 
-    scene, catalogue = build_library(only)
-    if only is None:
-        write_catalogue(catalogue)
-    if "--no-thumbnails" not in args:
-        render_thumbnails(catalogue)
-        render_contact_sheets(scene, catalogue)
-    if only is None:
-        base.save_source(scene)
+    if sheets is not None:
+        if only is not None:
+            raise SystemExit("--sheets-only builds the whole library; leave out --only")
+        unknown = sheets - {c for c, _n in CATEGORIES}
+        if unknown:
+            raise SystemExit("unknown categories {}; choose from {}".format(
+                sorted(unknown), ", ".join(c for c, _n in CATEGORIES)))
+        scene, catalogue = build_library(export=False)
+        compare_with_catalogue(catalogue)
+        render_contact_sheets(scene, catalogue, sheets or None)
+    else:
+        scene, catalogue = build_library(only)
+        if only is None:
+            write_catalogue(catalogue)
+        if "--no-thumbnails" not in args:
+            render_thumbnails(catalogue)
+            if only is None:
+                render_contact_sheets(scene, catalogue)
+        if only is None:
+            base.save_source(scene)
 
     summary = {
         "assets": len(catalogue),

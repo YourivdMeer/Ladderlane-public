@@ -189,7 +189,7 @@ public sealed class AssetCatalog
 
         if (file is null || file.Format != "factorysim-catalog" || file.Assets is null)
         {
-            throw new CatalogException("Not a FactorySim asset catalogue.");
+            throw new CatalogException($"Not a {AppInfo.Name} asset catalogue.");
         }
 
         return new AssetCatalog(file.Categories ?? Array.Empty<CatalogCategory>(), file.Assets);
@@ -206,20 +206,33 @@ public sealed class AssetCatalog
 
     /// <summary>
     /// Placeable assets whose name, id or category name contains the text; all of them for an empty text.
+    /// Plan 36: the names are those of the active language (<paramref name="strings"/>, else <see cref="Strings.Current"/>).
     /// </summary>
-    public IReadOnlyList<CatalogAsset> Search(string? text, string? categoryId = null)
+    public IReadOnlyList<CatalogAsset> Search(string? text, string? categoryId = null, Strings? strings = null)
     {
         string needle = text?.Trim() ?? string.Empty;
         return Assets.Where(asset => asset.IsPlaceable
             && (categoryId is null || asset.Category == categoryId)
             && (needle.Length == 0
-                || asset.Name.Contains(needle, StringComparison.OrdinalIgnoreCase)
+                || DisplayName(asset, strings).Contains(needle, StringComparison.OrdinalIgnoreCase)
                 || asset.Id.Contains(needle, StringComparison.OrdinalIgnoreCase)
-                || CategoryName(asset.Category).Contains(needle, StringComparison.OrdinalIgnoreCase))).ToArray();
+                || CategoryDisplayName(asset.Category, strings).Contains(needle, StringComparison.OrdinalIgnoreCase))).ToArray();
     }
 
-    private string CategoryName(string categoryId) =>
-        Categories.FirstOrDefault(category => category.Id == categoryId)?.Name ?? string.Empty;
+    /// <summary>The key of an asset's name in the language files: <c>part.&lt;id&gt;</c>.</summary>
+    public static string NameKey(string assetId) => "part." + assetId;
+
+    /// <summary>The key of a category's name in the language files: <c>category.&lt;id&gt;</c>.</summary>
+    public static string CategoryKey(string categoryId) => "category." + categoryId;
+
+    /// <summary>Plan 36: the name of an asset in the active language; the name in the catalogue when there is none.</summary>
+    public static string DisplayName(CatalogAsset asset, Strings? strings = null) =>
+        (strings ?? Strings.Current).TryT(NameKey(asset.Id)) ?? asset.Name;
+
+    /// <summary>Plan 36: the name of a category in the active language; the name in the catalogue when there is none.</summary>
+    public string CategoryDisplayName(string categoryId, Strings? strings = null) =>
+        (strings ?? Strings.Current).TryT(CategoryKey(categoryId))
+            ?? Categories.FirstOrDefault(category => category.Id == categoryId)?.Name ?? string.Empty;
 
     private sealed record CatalogFile(string? Format, int Version, CatalogCategory[]? Categories, CatalogAsset[]? Assets);
 }

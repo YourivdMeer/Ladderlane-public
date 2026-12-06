@@ -29,6 +29,8 @@ public enum ModbusArea
 /// <param name="Unit">Int tags: unit of the value in the simulation.</param>
 /// <param name="Min">Int tags: lowest number on the line; null is −32768.</param>
 /// <param name="Max">Int tags: highest number on the line; null is 32767.</param>
+/// <param name="OwnAddress">Plan 43: true when the user chose the address; it then goes before the automatic ones. Only ever true or null.</param>
+/// <param name="OwnVariable">Plan 43: true when the user chose the name of the PLC variable. Only ever true or null.</param>
 public sealed record TagMapEntry(
     string Name,
     TagDirection Direction,
@@ -41,7 +43,9 @@ public sealed record TagMapEntry(
     double? Scale = null,
     string? Unit = null,
     int? Min = null,
-    int? Max = null)
+    int? Max = null,
+    bool? OwnAddress = null,
+    bool? OwnVariable = null)
 {
     /// <summary>True for an Int tag.</summary>
     [JsonIgnore]
@@ -101,6 +105,21 @@ public sealed class TagMap
         (TagDirection.Sensor, _) => ModbusArea.Coil,
         _ => ModbusArea.DiscreteInput,
     };
+
+    /// <summary>
+    /// The highest offset a tag may be given in an area (plan 43): what fits in one Modbus request, since the link reads and
+    /// writes the whole block from 0 to the highest address at once. 1967 coils, 1999 discrete inputs, 122 holding and 124 input registers.
+    /// </summary>
+    public static int MaxOffset(ModbusArea area) => area switch
+    {
+        ModbusArea.Coil => 1967,
+        ModbusArea.DiscreteInput => 1999,
+        ModbusArea.HoldingRegister => 122,
+        _ => 124,
+    };
+
+    /// <summary>The highest offset that fits the built-in test PLC and the fake PLC, which have 64 addresses per area; above it the app warns.</summary>
+    public const int WarnAbove = 63;
 
     public static TagMap FromJson(string json)
     {

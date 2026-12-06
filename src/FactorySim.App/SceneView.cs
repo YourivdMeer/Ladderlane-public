@@ -148,6 +148,7 @@ public sealed class SceneView
                     Length = (float)item.Param("length", asset, 2.0),
                     Width = (float)item.Param("width", asset, 0.8),
                     Speed = (float)item.Param("speed", asset, 0.6),
+                    RampTime = item.Param(SceneTags.RampTime, asset, 0.0),
                     Rise = (float)item.Param("rise", asset, 0.0),
                     Reverse = item.Param(SceneTags.Reverse, asset, 0.0) >= 0.5,
                     Weighs = item.Param(SceneTags.Weighs, asset, 0.0) >= 0.5,
@@ -292,6 +293,8 @@ public sealed class SceneView
                     Radius = (float)item.Param("radius", asset, 1.0),
                     Width = (float)item.Param("width", asset, 0.8),
                     Speed = (float)item.Param("speed", asset, 0.6),
+                    RollerRadius = (float)asset.Param("rollerRadius", 0.0),
+                    RampTime = item.Param(SceneTags.RampTime, asset, 0.0),
                     Position = position,
                     RotationDegrees = rotation,
                 };
@@ -412,6 +415,7 @@ public sealed class SceneView
                 {
                     ModelName = asset.Id,
                     ModelPedestal = (float)asset.Param("pedestal", 0.75),
+                    MaxLoad = item.Param("maxLoad", asset, RobotController.DefaultMaxLoad),
                     Position = position,
                     RotationDegrees = rotation,
                 };
@@ -437,6 +441,7 @@ public sealed class SceneView
                     ModelName = asset.Id,
                     Length = (float)item.Param("length", asset, 1.2),
                     BeltSpeed = (float)item.Param("speed", asset, 0.6),
+                    Right = item.Param(SceneTags.Side, asset, 0.0) >= 0.5,
                     Position = position,
                     RotationDegrees = rotation,
                 };
@@ -587,12 +592,63 @@ public sealed class SceneView
         }));
         DrivenTags.Add(name);
         DrivenTags.Add(SceneTags.ConveyorReverse(name));
-        Conflicts.Add((name, () => conveyor.Conflict, $"{name}: vooruit en achteruit tegelijk"));
+        Conflicts.Add((name, () => conveyor.Conflict, T("conflict.conveyor", name)));
         _resets.Add(() =>
         {
             forward = false;
             reverse = false;
             Apply();
+        });
+    }
+
+    /// <summary>
+    /// A belt or bend with a run bit and a speed in percent (plan 40), and with <paramref name="twoWay"/> a reverse bit.
+    /// Every write of a tick lands in one of three fields; the command is worked out again after each, so after the last
+    /// it holds for this tick. <paramref name="drive"/> gets the direction, the share of the set speed and whether both
+    /// bits are on; <paramref name="halt"/> stops the part at once.
+    /// </summary>
+    private void AddSpeedDrive(string name, bool twoWay, Action<ConveyorDirection, double, bool> drive, Action halt)
+    {
+        bool forward = false;
+        bool reverse = false;
+        bool conflict = false;
+        int percent = 0;
+        void Apply()
+        {
+            (ConveyorDirection direction, double fraction, bool isConflict) = ConveyorDrive.Command(forward, reverse, percent);
+            conflict = isConflict;
+            drive(direction, fraction, isConflict);
+        }
+
+        Actuators.Add((name, value =>
+        {
+            forward = value;
+            Apply();
+        }));
+        DrivenTags.Add(name);
+        if (twoWay)
+        {
+            Actuators.Add((SceneTags.ConveyorReverse(name), value =>
+            {
+                reverse = value;
+                Apply();
+            }));
+            DrivenTags.Add(SceneTags.ConveyorReverse(name));
+            Conflicts.Add((name, () => conflict, T("conflict.conveyor", name)));
+        }
+
+        AnalogActuators.Add((SceneTags.ConveyorSpeed(name), number =>
+        {
+            percent = number;
+            Apply();
+        }));
+        _resets.Add(() =>
+        {
+            forward = false;
+            reverse = false;
+            conflict = false;
+            percent = 0;
+            halt();
         });
     }
 
@@ -607,7 +663,21 @@ public sealed class SceneView
                 }
                 else
                 {
-                    if (item.Param(SceneTags.TwoWay, asset, 0.0) > 0.5)
+                    if (item.Param(SceneTags.SpeedFromPlc, asset, 0.0) > 0.5)
+                    {
+                        AddSpeedDrive(item.Name, item.Param(SceneTags.TwoWay, asset, 0.0) > 0.5,
+                            (direction, fraction, conflict) =>
+                            {
+                                conveyor.Conflict = conflict;
+                                conveyor.Drive(direction, fraction);
+                            },
+                            () =>
+                            {
+                                conveyor.Conflict = false;
+                                conveyor.Halt();
+                            });
+                    }
+                    else if (item.Param(SceneTags.TwoWay, asset, 0.0) > 0.5)
                     {
                         AddTwoWayDrive(item.Name, conveyor);
                     }
@@ -631,6 +701,10 @@ public sealed class SceneView
                 {
                     curve.Running = true;
                 }
+                else if (item.Param(SceneTags.SpeedFromPlc, asset, 0.0) > 0.5)
+                {
+                    AddSpeedDrive(item.Name, false, (direction, fraction, _) => curve.Drive(direction, fraction), curve.Halt);
+                }
                 else
                 {
                     Actuators.Add((item.Name, value => curve.Running = value));
@@ -650,7 +724,7 @@ public sealed class SceneView
                 {
                     Actuators.Add((item.Name, value => pusher.ExtendCoil = value));
                     Actuators.Add((SceneTags.PusherRetract(item.Name), value => pusher.RetractCoil = value));
-                    Conflicts.Add((item.Name, () => pusher.Conflict, $"{item.Name}: uit en in tegelijk"));
+                    Conflicts.Add((item.Name, () => pusher.Conflict, T("conflict.pusher", item.Name)));
                 }
                 else
                 {
@@ -780,10 +854,20 @@ public sealed class SceneView
                 }
                 else
                 {
-                    Actuators.Add((SceneTags.StackerTarget(item.Name, 1), value => logic.Target1 = value));
-                    Actuators.Add((SceneTags.StackerTarget(item.Name, 2), value => logic.Target2 = value));
-                    Actuators.Add((SceneTags.StackerTarget(item.Name, 4), value => logic.Target4 = value));
-                    Actuators.Add((SceneTags.StackerTarget(item.Name, 8), value => logic.Target8 = value));
+                    if (item.Param(SceneTags.StackerTargetNumber, asset, 0.0) >= 0.5)
+                    {
+                        // The slot as one number (plan 44): the main loop reads the bits before the numbers, and the go below is a flank.
+                        logic.TargetNumber = 0;
+                        AnalogActuators.Add((SceneTags.StackerTargetInt(item.Name), number => logic.TargetNumber = number));
+                    }
+                    else
+                    {
+                        Actuators.Add((SceneTags.StackerTarget(item.Name, 1), value => logic.Target1 = value));
+                        Actuators.Add((SceneTags.StackerTarget(item.Name, 2), value => logic.Target2 = value));
+                        Actuators.Add((SceneTags.StackerTarget(item.Name, 4), value => logic.Target4 = value));
+                        Actuators.Add((SceneTags.StackerTarget(item.Name, 8), value => logic.Target8 = value));
+                    }
+
                     Actuators.Add((SceneTags.StackerGo(item.Name), value => logic.Go = value));
                     Sensors.Add((SceneTags.StackerBusy(item.Name), () => logic.Busy));
                     Sensors.Add((SceneTags.StackerAtTarget(item.Name), () => logic.AtTarget));
@@ -808,19 +892,39 @@ public sealed class SceneView
             {
                 RobotController controller = robot.Controller;
                 controller.SetPoses(RobotPoses.ToTable(item.Poses));
-                int[] weights = { 1, 2, 4, 8 };
-                Action<bool>[] bits =
+                if (item.Param(SceneTags.RobotPositionNumber, asset, 0.0) >= 0.5)
                 {
-                    value => controller.Pos1 = value, value => controller.Pos2 = value,
-                    value => controller.Pos4 = value, value => controller.Pos8 = value,
-                };
-                for (int i = 0; i < weights.Length; i++)
+                    controller.PositionNumber = 0;
+                    AnalogActuators.Add((SceneTags.RobotPositionInt(item.Name), number => controller.PositionNumber = number));
+                }
+                else
                 {
-                    Actuators.Add((SceneTags.RobotPosition(item.Name, weights[i]), bits[i]));
+                    int[] weights = { 1, 2, 4, 8 };
+                    Action<bool>[] bits =
+                    {
+                        value => controller.Pos1 = value, value => controller.Pos2 = value,
+                        value => controller.Pos4 = value, value => controller.Pos8 = value,
+                    };
+                    for (int i = 0; i < weights.Length; i++)
+                    {
+                        Actuators.Add((SceneTags.RobotPosition(item.Name, weights[i]), bits[i]));
+                    }
                 }
 
                 Actuators.Add((SceneTags.RobotGo(item.Name), value => controller.Go = value));
                 Actuators.Add((SceneTags.RobotGrip(item.Name), value => controller.Grip = value));
+                if (item.Param(SceneTags.RobotPointTarget, asset, 0.0) >= 0.5)
+                {
+                    // A target as a point (plan 44): millimetres from the foot, and a flank on go point.
+                    AnalogActuators.Add((SceneTags.RobotPointAxis(item.Name, "x"), number => controller.PointX = number));
+                    AnalogActuators.Add((SceneTags.RobotPointAxis(item.Name, "y"), number => controller.PointY = number));
+                    AnalogActuators.Add((SceneTags.RobotPointAxis(item.Name, "z"), number => controller.PointZ = number));
+                    AnalogActuators.Add((SceneTags.RobotPointAxis(item.Name, "rz"), number => controller.Rz = number));
+                    Actuators.Add((SceneTags.RobotGoPoint(item.Name), value => controller.GoPoint = value));
+                    Actuators.Add((SceneTags.RobotGoLine(item.Name), value => controller.GoLine = value));
+                    controller.LineSpeed = (int)Math.Round(item.Param(SceneTags.RobotLineSpeed, asset, 250.0));
+                }
+
                 Sensors.Add((SceneTags.RobotBusy(item.Name), () => controller.Busy));
                 Sensors.Add((SceneTags.RobotAtPosition(item.Name), () => controller.AtPosition));
                 Sensors.Add((SceneTags.RobotItem(item.Name), () => robot.ItemDetected));

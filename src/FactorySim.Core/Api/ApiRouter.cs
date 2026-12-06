@@ -256,7 +256,7 @@ public sealed class ApiRouter
             forced = state.Forced,
             unit = analog ? state.Unit : null,
             scale = analog ? state.Scale : (double?)null,
-            address = entry is null ? null : new { area = entry.Area.ToString(), offset = entry.Offset, iec = entry.IecAddress },
+            address = entry is null ? null : new { area = entry.Area.ToString(), offset = entry.Offset, iec = entry.IecAddress, variable = entry.Variable },
         };
     }
 

@@ -33,5 +33,11 @@ public sealed record ExpObject
     /// <summary>For a POU: everything between <c>@END_DECLARATION</c> and <c>END_…</c>. Empty otherwise.</summary>
     public string Body { get; init; } = string.Empty;
 
+    /// <summary>The file line (1-based) where <see cref="Declaration"/> starts; 0 when there is none.</summary>
+    public int DeclarationFirstLine { get; init; }
+
+    /// <summary>The file line (1-based) where <see cref="Body"/> starts; 0 when there is none.</summary>
+    public int BodyFirstLine { get; init; }
+
     public ExpBodyKind BodyKind { get; init; } = ExpBodyKind.None;
 }

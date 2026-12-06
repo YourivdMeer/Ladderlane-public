@@ -122,6 +122,56 @@ public static class RobotKinematics
         return best;
     }
 
+    /// <summary>
+    /// The turn of the gripper about the vertical, in degrees: the direction the X axis of the flange points to, seen from above,
+    /// measured from the X axis of the robot, positive the way axis 1 turns (+X towards -Z). It is 0 at home. Meant for a tool that
+    /// points down; with the tool tilted it is the turn of the flange projected on the floor.
+    /// </summary>
+    public static double GripperAngle(RobotGeometry g, RobotAngles angles)
+    {
+        Vector3d x = Forward(g, angles).Links[LinkCount - 1].Rotation * new Vector3d(1.0, 0.0, 0.0);
+        return Degrees(Math.Atan2(-x.Z, x.X));
+    }
+
+    /// <summary>
+    /// Like <see cref="Solve"/> with the tool down, and axis 6 set so that the gripper stands under <paramref name="rz"/> degrees
+    /// (see <see cref="GripperAngle"/>). Of the angles for axis 6 that give this turn (a full turn apart) it takes the one closest to
+    /// the seed that is inside its range. Null when the point is out of reach, or when <paramref name="rz"/> is outside the range of axis 6.
+    /// </summary>
+    public static RobotAngles? SolveWithRz(RobotGeometry g, Vector3d target, double rz, RobotAngles seed)
+    {
+        if (rz < g.Min[5] - 1e-9 || rz > g.Max[5] + 1e-9)
+        {
+            return null;
+        }
+
+        RobotAngles? solved = Solve(g, target, toolDown: true, seed);
+        if (solved is not { } angles)
+        {
+            return null;
+        }
+
+        // Turning axis 6 by d turns the gripper by -d seen from above (it turns about the tool, which points down).
+        double zero = GripperAngle(g, angles with { A6 = 0.0 });
+        double wanted = Wrap(zero - rz);
+        double best = double.NaN;
+        for (int turn = -3; turn <= 3; turn++)
+        {
+            double candidate = wanted + 360.0 * turn;
+            if (candidate < g.Min[5] - 1e-9 || candidate > g.Max[5] + 1e-9)
+            {
+                continue;
+            }
+
+            if (double.IsNaN(best) || Math.Abs(candidate - seed.A6) < Math.Abs(best - seed.A6))
+            {
+                best = candidate;
+            }
+        }
+
+        return double.IsNaN(best) ? null : angles with { A6 = best };
+    }
+
     private static double WristDistance(RobotAngles a, RobotAngles seed) => Math.Abs(a.A4 - seed.A4) + Math.Abs(a.A5 - seed.A5);
 
     private static double Degrees(double radians) => radians * 180.0 / Math.PI;

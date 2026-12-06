@@ -5,7 +5,7 @@
 Writes into src/FactorySim.App/branding/:
   icon.ico    16, 24 (small icon) and 32, 48, 64, 128, 256 px (full icon), PNG-compressed
   splash.png  the light wordmark, 640 px wide, centred on a transparent 720 x 200 canvas
-  icon.svg    byte-for-byte copy of assets/branding/factorysim-icon.svg
+  icon.svg    byte-for-byte copy of assets/branding/ladderlane-icon.svg
 
 --preview also writes the 16, 24, 32 and 256 px renders to docs/assets-preview/.
 
@@ -15,6 +15,7 @@ Inkscape is only needed to rebuild these files, not to run the app. Standard lib
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import struct
 import subprocess
@@ -88,17 +89,18 @@ def splash_wrapper(logo_svg: Path) -> str:
     text = logo_svg.read_text(encoding="utf-8")
     open_tag_end = text.index(">", text.index("<svg")) + 1
     inner = text[open_tag_end:text.rindex("</svg>")]
-    view_w, view_h = 2008.7, 512.0
-    if f'viewBox="0 0 {view_w} {int(view_h)}"' not in text:
-        raise ValueError(f"unexpected viewBox in {logo_svg.name}; update splash_wrapper")
+    view_box = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', text)
+    if view_box is None:
+        raise ValueError(f"no viewBox from 0 0 in {logo_svg.name}")
+    view_w, view_h = view_box.group(1), view_box.group(2)
     width, height = SPLASH_SIZE
-    logo_h = SPLASH_LOGO_WIDTH * view_h / view_w
+    logo_h = SPLASH_LOGO_WIDTH * float(view_h) / float(view_w)
     x = (width - SPLASH_LOGO_WIDTH) / 2
     y = (height - logo_h) / 2
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
             f'viewBox="0 0 {width} {height}">'
             f'<svg x="{x}" y="{y:.2f}" width="{SPLASH_LOGO_WIDTH}" height="{logo_h:.2f}" '
-            f'viewBox="0 0 {view_w} {int(view_h)}">{inner}</svg></svg>\n')
+            f'viewBox="0 0 {view_w} {view_h}">{inner}</svg></svg>\n')
 
 
 def main() -> int:
@@ -117,7 +119,7 @@ def main() -> int:
 
         images: list[tuple[int, bytes]] = []
         for size in SMALL_SIZES + FULL_SIZES:
-            svg = SOURCE / ("factorysim-icon-small.svg" if size in SMALL_SIZES else "factorysim-icon.svg")
+            svg = SOURCE / ("ladderlane-icon-small.svg" if size in SMALL_SIZES else "ladderlane-icon.svg")
             png = tmp / f"icon_{size}.png"
             render(args.inkscape, svg, png, size, size)
             data = strip_colour_chunks(png.read_bytes())
@@ -130,7 +132,7 @@ def main() -> int:
         (TARGET / "icon.ico").write_bytes(build_ico(images))
 
         wrapper = tmp / "splash.svg"
-        wrapper.write_text(splash_wrapper(SOURCE / "factorysim-logo-light.svg"), encoding="utf-8")
+        wrapper.write_text(splash_wrapper(SOURCE / "ladderlane-logo-light.svg"), encoding="utf-8")
         splash = tmp / "splash.png"
         render(args.inkscape, wrapper, splash, *SPLASH_SIZE)
         data = strip_colour_chunks(splash.read_bytes())
@@ -138,7 +140,7 @@ def main() -> int:
             raise RuntimeError(f"splash is {png_header(data)}, expected {SPLASH_SIZE} RGBA")
         (TARGET / "splash.png").write_bytes(data)
 
-    shutil.copyfile(SOURCE / "factorysim-icon.svg", TARGET / "icon.svg")
+    shutil.copyfile(SOURCE / "ladderlane-icon.svg", TARGET / "icon.svg")
     print(f"Wrote icon.ico ({len(images)} sizes), splash.png and icon.svg to {TARGET.relative_to(REPO)}")
     return 0
 

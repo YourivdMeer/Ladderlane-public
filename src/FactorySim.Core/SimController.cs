@@ -139,10 +139,14 @@ public sealed class SimController
         }
     }
 
-    /// <summary>Status-bar text when an external PLC runs on real time at another scale, else null.</summary>
-    public string? TimeScaleWarning(bool linkConnected) =>
+    /// <summary>
+    /// Status-bar text when an external PLC runs on real time at another scale, else null; in the language of
+    /// <paramref name="strings"/> (the UI language when null), in Dutch without language files.
+    /// </summary>
+    public string? TimeScaleWarning(bool linkConnected, Localization.Strings? strings = null) =>
         linkConnected && TimeScale != 1.0
-            ? $"Externe PLC loopt op echte tijd: timers kloppen niet bij {ScaleLabel(TimeScale)}"
+            ? (strings ?? Localization.Strings.Current).TOr("sim.timescale.warning",
+                "Externe PLC loopt op echte tijd: timers kloppen niet bij {0}", ScaleLabel(TimeScale))
             : null;
 
     /// <summary>"×0,25", "×1", "×4".</summary>

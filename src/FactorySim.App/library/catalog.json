@@ -1208,9 +1208,10 @@
         1.4624
       ],
       "parts": [
+        "Belt",
         "Curve_Static"
       ],
-      "triangles": 432,
+      "triangles": 724,
       "params": {
         "radius": 1.0,
         "width": 0.8,
@@ -1922,28 +1923,62 @@
       "thumbnail": "library/thumbs/roller_conveyor_curved.png",
       "originHeight": 0.5,
       "boundsMin": [
-        -0.0061,
+        0.0,
         -0.5,
         -2.1989
       ],
       "boundsMax": [
         2.1989,
         0.0,
-        0.0061
+        0.0
       ],
       "size": [
-        2.205,
+        2.1989,
         0.5,
-        2.205
+        2.1989
       ],
       "parts": [
-        "Curve_Static"
+        "Curve_Static",
+        "Roller_00",
+        "Roller_01",
+        "Roller_02",
+        "Roller_03",
+        "Roller_04",
+        "Roller_05",
+        "Roller_06",
+        "Roller_07",
+        "Roller_08",
+        "Roller_09",
+        "Roller_10",
+        "Roller_11",
+        "Roller_12",
+        "Roller_13",
+        "Roller_14",
+        "Roller_15",
+        "Roller_16",
+        "Roller_17",
+        "Roller_18",
+        "Roller_19",
+        "Roller_20",
+        "Roller_21",
+        "Roller_22",
+        "Roller_23",
+        "Roller_24",
+        "Roller_25",
+        "Roller_26",
+        "Roller_27",
+        "Roller_28",
+        "Roller_29",
+        "Roller_30",
+        "Roller_31",
+        "Roller_32"
       ],
-      "triangles": 432,
+      "triangles": 3076,
       "params": {
         "radius": 1.5,
         "width": 1.3,
-        "speed": 0.45
+        "speed": 0.45,
+        "rollerRadius": 0.026
       }
     },
     {
@@ -3540,7 +3575,114 @@
         "wristToFlange": 0.072,
         "toolLength": 0.05,
         "speed": 40.0,
-        "pedestal": 0.75
+        "pedestal": 0.75,
+        "maxLoad": 3.0
+      }
+    },
+    {
+      "id": "robot_6axis_large",
+      "name": "Robotarm 6 assen groot",
+      "category": "stations",
+      "behaviour": "robot",
+      "internal": false,
+      "file": "library/stations/robot_6axis_large.glb",
+      "thumbnail": "library/thumbs/robot_6axis_large.png",
+      "originHeight": 0.0,
+      "boundsMin": [
+        -0.3128,
+        0.0,
+        -0.3059
+      ],
+      "boundsMax": [
+        0.76,
+        1.7512,
+        0.3588
+      ],
+      "size": [
+        1.0728,
+        1.7512,
+        0.6647
+      ],
+      "parts": [
+        "Base",
+        "Link_1",
+        "Link_2",
+        "Link_3",
+        "Link_4",
+        "Link_5",
+        "Link_6",
+        "Pedestal"
+      ],
+      "triangles": 4336,
+      "params": {
+        "baseHeight": 0.55,
+        "upperArm": 0.68,
+        "elbowOffset": 0.12,
+        "forearm": 0.7,
+        "wristToFlange": 0.11,
+        "toolLength": 0.08,
+        "speed": 40.0,
+        "pedestal": 0.3,
+        "axis1Speed": 200.0,
+        "axis2Speed": 200.0,
+        "axis3Speed": 200.0,
+        "axis4Speed": 300.0,
+        "axis5Speed": 300.0,
+        "axis6Speed": 400.0,
+        "maxLoad": 12.0
+      }
+    },
+    {
+      "id": "robot_6axis_xl",
+      "name": "Robotarm 6 assen extra groot",
+      "category": "stations",
+      "behaviour": "robot",
+      "internal": false,
+      "file": "library/stations/robot_6axis_xl.glb",
+      "thumbnail": "library/thumbs/robot_6axis_xl.png",
+      "originHeight": 0.0,
+      "boundsMin": [
+        -0.4216,
+        0.0,
+        -0.4123
+      ],
+      "boundsMax": [
+        1.08,
+        2.0364,
+        0.4836
+      ],
+      "size": [
+        1.5016,
+        2.0364,
+        0.8959
+      ],
+      "parts": [
+        "Base",
+        "Link_1",
+        "Link_2",
+        "Link_3",
+        "Link_4",
+        "Link_5",
+        "Link_6",
+        "Pedestal"
+      ],
+      "triangles": 4336,
+      "params": {
+        "baseHeight": 0.75,
+        "upperArm": 0.98,
+        "elbowOffset": 0.17,
+        "forearm": 1.0,
+        "wristToFlange": 0.15,
+        "toolLength": 0.1,
+        "speed": 40.0,
+        "pedestal": 0.0,
+        "axis1Speed": 130.0,
+        "axis2Speed": 115.0,
+        "axis3Speed": 120.0,
+        "axis4Speed": 180.0,
+        "axis5Speed": 180.0,
+        "axis6Speed": 260.0,
+        "maxLoad": 25.0
       }
     },
     {

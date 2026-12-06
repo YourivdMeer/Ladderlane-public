@@ -2,6 +2,8 @@
 
 Dit document beschrijft wat gebouwd wordt en is leidend voor de code.
 
+De app heet Ladderlane. De code heet intern nog `FactorySim`: de namespaces, de assemblies, de solution en de namen van de bestandsformaten zijn niet mee veranderd.
+
 ## Overzicht
 
 Eén simulatiekern, twee manieren om er een PLC aan te hangen. Beide routes implementeren dezelfde interface (`IPlcLink`), zodat scène, tags en UI niet weten welke PLC er draait.
@@ -20,7 +22,7 @@ flowchart TB
             SC["SimController<br/>Stopped · Running · Paused"]
             IF["IPlcLink"]
             MB["ModbusTcpLink<br/>route A"]
-            EM["EmbeddedPlcLink<br/>route B"]
+            EM["EmbeddedPlcLink<br/>route C"]
             IF --- MB
             IF -.- EM
         end
@@ -49,7 +51,7 @@ flowchart TB
 | `SimController` | Core | Simulatietoestand en reset; levert tag `Sim running` |
 | `IPlcLink` | Core | `Connect()`, `Exchange(sensors) → actuators`, `Status`, statistiek |
 | `ModbusTcpLink` | Core | Route A: Modbus TCP-client op een eigen thread |
-| `EmbeddedPlcLink` | Core | Route B: ingebouwde V2.3-runtime (spoor B) |
+| `ILockstepPlcLink`, `EmbeddedPlcLink`, `TickOrder` | Core | Route C: de ingebouwde PLC als link zonder thread en zonder poort; de simulatie scant hem één keer per tick (zie *Route C*). Route B (de V2.3-runtime) hergebruikt dezelfde koppeling |
 | `TestApiServer`, `ApiRouter`, `MainThreadQueue` | Core | Lokale test-API (taak 21): HTTP op `127.0.0.1` via een eigen `TcpListener`-thread, token per start. De derde koppeling naast Modbus en (later) OPC UA, maar geen `IPlcLink`: hij bestuurt de app (`ISimControl`, geïmplementeerd door `Main`) in plaats van tags uit te wisselen. Tags lezen gaat rechtstreeks via `TagStore.Snapshot`; opdrachten die de scène raken via `MainThreadQueue`, die `Main._Process` elk frame leegt (time-out 5 s). Zie SECURITY.md |
 | Fake-PLC | `tools/fake_plc` | Python Modbus-server met dezelfde I/O-indeling, voor integratietests |
 | Ingebouwde test-PLC | `FactorySim.Core.Plc.TestPlc` | Dezelfde server in C# (plan 29), in de app gestart met de knop *Ingebouwde test-PLC*; eigen threads, alleen `127.0.0.1`, vrije poort |
@@ -77,6 +79,8 @@ Ontwerpregel: **alles wat zonder Godot kan, zit in Core** en is met `dotnet test
 | `Int` | Actuator (PLC → app) | Input register | FC04 | `%QW0` |
 
 Een register bevat het `INT` als two's complement (−1 is `0xFFFF`). Adressen worden per area toegekend: laagste vrije offset, bestaande adressen blijven staan; coil 0 en holding register 0 bestaan naast elkaar. Let op voor route B: `%IW0` en `%IX0.0` overlappen in IEC-zin (hetzelfde byte); dat speelt pas als spoor B een eigen procesbeeld krijgt.
+
+**Adressen toekennen** (`SceneTags.Assign`). Drie rondes: eerst de opgeslagen adressen die de gebruiker zelf koos (`ownAddress`), dan de overige opgeslagen adressen, dan de nieuwe tags op de laagste vrije offset. Een eigen adres dat niet kan blijven (dubbel, buiten het bereik, verkeerd gebied) wordt automatisch en wordt gemeld; het toekennen gooit voor een adres nooit. Het bereik per gebied is wat in één Modbus-aanvraag past (coil 0–1967, discrete input 0–1999, holding register 0–122, input register 0–124). Het IEC-adres volgt altijd uit de offset. De naam van de PLC-variabele en de beschrijving blijven bij de tag, ook als het adres verschuift; elke naam is uniek zonder op hoofdletters te letten (een afgeleide naam krijgt zo nodig een cijfer erachter), en een zelf gekozen naam (`ownVariable`) is een geldige IEC-naam en geen gereserveerd woord. Een onderdeel hernoemen zet de regels van zijn tags over op de nieuwe namen, met hun adressen (`SceneTags.Rename`). De bewerkingen van de gebruiker staan in `IoAssignment` (pure functies op de lijst met tags).
 
 **Eén store, twee soorten** (keuze bij taak 6). `TagStore` houdt naast de bool-arrays vier arrays met getallen bij (sensor werkend/gepubliceerd, actuator inbox/vastgeklikt), met dezelfde regels: publiceren bij `EndTick`, force en release. De bestaande aanroepen (`SensorNames`, `ActuatorNames`, `SnapshotSensors`, `ApplyActuators`) zien alleen de bool-tags, precies als vóór taak 6; elke zelftest en de koppeling blijven zo ongewijzigd. De getallen hebben eigen aanroepen: `AnalogSensorNames`, `SetSensorNumber`/`SetSensorValue`, `GetActuatorNumber`/`GetActuatorValue`, `SnapshotSensorNumbers`, `ApplyActuatorNumbers`, `Force(naam, int)`. Het alternatief, een tweede store voor getallen, zou elke plek die tags doorgeeft (scène, koppeling, UI, zelftest) twee stores laten meenemen en force/release en de tick op twee plaatsen laten synchroniseren; dat is afgewezen.
 
@@ -112,9 +116,11 @@ Sensoren lopen daardoor één tick (8,3 ms) achter op de physics. De PLC-link le
 
 **Analoge tags op de lijn**: de link neemt bits en getallen van dezelfde tick (`SnapshotSensorImage`), maar op de lijn zijn het twee aanvragen (FC15 en FC16), en terug ook (FC02 en FC04). Tussen die twee kan de PLC een scan draaien; binnen één area is de waarde wel altijd van één tick. De twee extra aanvragen gaan alleen over de lijn als de scène analoge tags heeft.
 
+**Waarom FC02 vóór FC04, en één aanroep in de store.** Een PLC-programma zet vaak een getal (een vaknummer, een positie) samen met een `go`-bit. Zo'n paar mag de simulatie nooit uit elkaar zien komen. Dat kan op twee plekken misgaan. *Op de lijn*: de bits (FC02) en de getallen (FC04) zijn twee aanvragen, en tussen die twee kan de PLC een scan draaien. Omdat de link de bits **eerst** leest, is het getal minstens zo nieuw als de `go` ernaast; draai je de volgorde om, dan kan een nieuwe `go` met het oude getal binnenkomen. Een integratietest (`ModbusRequestOrderIntegrationTests`) bewaakt die volgorde. *In de store*: de link zet de bits en de getallen met één aanroep neer (`TagStore.ApplyActuatorImage`, onder één lock) en de tick vergrendelt ze samen (`EndTick`); met twee losse aanroepen kan de hoofdthread er tussenin een tick doen en ziet de simulatie een nieuwe `go` met het getal van de vorige uitwisseling (`TagStoreImageTests`). De regel voor het PLC-programma staat in `SCENES.md`: schrijf het getal in dezelfde scan als `go`, of eerder.
+
 **Pauze**: alle bewegende en metende parts hangen onder de node `World` (pausable). Bij Stopped en Paused staat de scene tree op pauze, waardoor physics en parts stilstaan; `Main`, de UI en de camera blijven draaien, zodat tags, force en de PLC-link doorwerken.
 
-**Zelftest**: `SelfTest` speelt de PLC via dezelfde aanroepen als een link (`SnapshotSensors` / `ApplyActuators`) en stuurt geen part rechtstreeks aan.
+**Zelftest**: `SelfTest` speelt de PLC via dezelfde aanroepen als een link (`SnapshotSensors` / `ApplyActuators`, en `ApplyActuatorImage` voor bits en getallen samen) en stuurt geen part rechtstreeks aan.
 
 ## Route A — CODESYS V3 via Modbus TCP
 
@@ -145,6 +151,21 @@ flowchart LR
 - Eén interne boom (AST) voor alle talen; IL, LD/FBD en SFC worden ernaar vertaald.
 - **Unsupported-rapport** bij elke import: taal, constructie, library of parserfout, met POU, pad en regel. Een project start alleen als alle vanuit de taak bereikbare POU's volledig ondersteund zijn.
 - Scan in **lockstep** met physics; PLC-tijd is simulatietijd; run, pause en single-step.
+- De `.exp`-import voedt later dezelfde runtime als route C (zie *Route C*): één interpreter, één procesbeeld, één koppeling.
+
+## Route C — ingebouwde PLC
+
+De PLC draait in de app zelf, in dezelfde tick als de physics. De keten: ST-tekst → parser → syntaxboom → binder → interpreter, met een procesbeeld (`IoProcessImage`) tussen de variabelen van het programma en de `TagStore`. `EmbeddedPlcLink` is een `ILockstepPlcLink`: geen thread, geen poort; de simulatie roept `Scan()` aan.
+
+Het einde van een tick (`TickOrder.EndTick`, aangeroepen door `Main` vóór de trace opneemt):
+
+1. `TagStore.EndTick()` publiceert de sensoren van deze tick (en klikt de uitgangen van de vorige scan vast).
+2. Alleen als de simulatietijd is opgeschoven: één scan. De ingangen komen uit de snapshot van stap 1, het programma draait, de uitgangen gaan in de inbox van de store (een `INT` buiten het bereik van zijn tag wordt afgekapt en genoteerd).
+3. `TagStore.LatchActuators()` klikt de nieuwe uitgangen meteen vast. De parts handelen dus in dezelfde tick, en de trace ziet de uitgang in de tick waarin de PLC hem zette: een flank van een sensor in tick *n* geeft de actuator in tick *n*.
+
+- **Pauze bevriest de PLC**, *Stap* is precies één scan, en bij ×4 zijn het vier keer zoveel scans per echte seconde met dezelfde uitkomst. De PLC-klok telt ticks (ms = ticks × 1000 / 120).
+- **Reset van de scène = koude start**: alle variabelen op hun beginwaarde, de klok op nul, ook na een fout. Een PLC die in RUN stond, blijft in RUN. Een nieuwe of gewijzigde scène verbreekt de link.
+- **Statistiek**: `Exchanges` telt de scans, `LastExchangeMs` is de duur van de laatste scan, `Errors` telt fouten tijdens het draaien (deling door nul, waakhond), één keer per fout. Een afgekapte `INT`-uitgang is geen fout; die staat in `EmbeddedPlcLink.Clipped`.
 
 ## Timing: physics-step versus scan cycle
 
@@ -234,8 +255,25 @@ flowchart LR
 
 - `SceneView` maakt voor elk item het part dat bij het gedrag van het asset hoort (conveyor, bocht, stop, pusher, photo-eye, emitter, remover, rail, knop, lamp, wielsorteerder/kettingovername, zwenkarm, draaitafel, pick & place, lift, palletiseerder, bewerkingscentrum, magazijnkraan, stelling) en legt vast welke tag uit welk part leest of ernaar schrijft. Assets zonder gedrag worden als decoratie geplaatst, zonder collider.
 - `Main` wisselt per physics tick alle tags van de scène uit met de `TagStore`; het weet niet welke onderdelen er staan.
+- Het bedieningspaneel is een bron van tags zonder onderdeel: `ScenePanel` en `PanelElement` (Core, in de scène en het bestand), `PanelState` (Core, het gedrag van de knoppen met `ButtonLogic` en `KnobLogic`), `PanelView` (Godot, één inhoud voor de strook onder de werkbalk en voor het losse `PanelWindow`). `Main` zet elke tick de sensoren van `PanelState` in de `TagStore`; lampen en displays volgen de tags. `WindowPlacement` (Core) zet een bewaarde vensterplek terug op een scherm dat er nog is.
+- Het programmeervenster van de ingebouwde PLC (spoor C) is het tweede eigen `Window` van de app: `PlcWindow` (`ForceNative`, dus een echt venster van het besturingssysteem dat naar een tweede scherm kan; zonder scherm een zwevend venster in het hoofdvenster) met `PlcWorkbench` als inhoud, geopend door `Main.OpenPlcWindow()`. Sluiten verbergt het venster. `AppSettings.PlcWindow` onthoudt plek, grootte, scherm, open of niet, en apart of ingebed; `WindowPlacement.FirstPlace` kiest de eerste plek (tweede scherm, anders de rechterhelft van het scherm van het hoofdvenster) en `WindowPlacement.Fit` zet een bewaarde plek terug. De rest van de app blijft ingebed. Een wijziging van de scène verbreekt de ingebouwde PLC niet: `Main.ApplyScene` roept `PlcSession.Rebind` aan, dat het geladen programma tegen de nieuwe I/O compileert (RUN met een koude start, of STOP met de meldingen). Het venster houdt de I/O van de laatste *Laden* bij (`PlcProject.LoadedIo`) en vergelijkt die met die van nu (`IoVariables.Diff`, `IoChanges`): de tabel onder *IO* en de balk boven de editor tonen wat nieuw, weg, hernoemd of van type veranderd is, en een hernoeming is in het programma te vervangen.
 - Bij elke wijziging in de editor wordt de scène opnieuw opgebouwd en worden de tags opnieuw afgeleid; opgeslagen adressen blijven behouden.
 - De editor werkt alleen met de simulatie gestopt.
+
+## Talen van de UI
+
+Alle teksten van de UI staan in taalbestanden, niet in de code: `src/FactorySim.App/lang/<code>.json`, één bestand per taal (`nl.json`, `en.json`). Een bestand is een plat JSON-object van sleutel naar tekst, met bovenaan `"_name"`: de naam van de taal in die taal, zoals die in **Help ▾ → Taal** staat.
+
+- `Strings` (Core, `FactorySim.Core.Localization`) geeft de tekst bij een sleutel voor de actieve taal. Ontbreekt de sleutel, dan komt de Engelse tekst, en anders de sleutel zelf: een gat is dan te zien en er crasht niets. Plaatshouders zijn `{0}`, `{1}`, … zoals bij `string.Format`; getallen volgen de taal (een komma in het Nederlands).
+- In de app is dat `T("toolbar.step")` of `T("editor.placed", naam)`.
+- Namen van onderdelen en categorieën gaan op id: `part.<id>` en `category.<id>`. `catalog.json` en de generator blijven gelijk; de naam in de catalogus is alleen de reserve als een taal de sleutel niet heeft. Zoeken in de library gebruikt de namen in de actieve taal.
+- De taal komt uit de instellingen (`ui.language`); zonder keuze die van Windows als er een bestand voor is, anders Nederlands. Een andere keuze geldt na een herstart. Een zelftest draait in het Nederlands, of in de taal van `--lang=<code>`.
+- De teksten van het programmeervenster van de ingebouwde PLC en van de knop *PLC-programma* hebben het voorvoegsel `plcwin.` (de knop zelf en de derde rij van het PLC-venster `plc.program.…`), zodat ze bij elkaar staan; elke nieuwe sleutel staat in `nl.json` én `en.json`, en een test vangt een sleutel die in één taal ontbreekt.
+- Niet vertaald: tag-namen, scènebestanden (een scène is taalonafhankelijk), logbestanden en technische termen.
+
+**Een taal toevoegen**: kopieer `en.json` naar `<code>.json` (bijvoorbeeld `de.json`), zet `"_name"` op de naam van de taal en vertaal de teksten. Meer is er niet nodig: de app vindt het bestand bij de start. De unit test `Every_language_has_exactly_the_keys_of_English` meldt welke sleutels ontbreken of over zijn, en `Placeholders_match_those_of_English` of de plaatshouders kloppen.
+
+**Een tekst toevoegen**: kies een sleutel met een voorvoegsel per deel van de UI (`toolbar.`, `editor.`, `library.`, `props.`, `param.`, `tags.`, `gallery.`, …), zet hem in **alle** taalbestanden en gebruik `T("sleutel")` in de code.
 
 ## Toestanden
 

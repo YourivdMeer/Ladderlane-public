@@ -36,7 +36,7 @@ public sealed record SceneSummary(
     public string DescriptionPreview => string.Join("\n", Description.Split('\n').Take(2));
 
     /// <summary>A note about assets the library does not have, or null.</summary>
-    public string? Warning => UnknownAssets.Count == 0 ? null : $"Onbekende onderdelen, niet getekend: {string.Join(", ", UnknownAssets)}";
+    public string? Warning => UnknownAssets.Count == 0 ? null : Strings.Or("gallery.unknownparts", "Onbekende onderdelen, niet getekend: {0}", string.Join(", ", UnknownAssets));
 
     public static SceneSummary From(Scene scene, AssetCatalog catalog, DateTime? fileTime)
     {

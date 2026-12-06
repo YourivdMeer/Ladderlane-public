@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Example test for the FactorySim test API (plan 21).
+"""Example test for the Ladderlane test API (plan 21).
 
 Opens a scene, connects the app to a PLC on 127.0.0.1, runs the simulation, presses Start,
 waits, and judges the counters: PASS when items reached every remover and none fell.
@@ -35,7 +35,7 @@ OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 def default_token_file():
     appdata = os.environ.get("APPDATA", os.path.expanduser("~"))
-    return os.path.join(appdata, "Godot", "app_userdata", "FactorySim", "api_token.txt")
+    return os.path.join(appdata, "Ladderlane", "api_token.txt")
 
 
 class Api:

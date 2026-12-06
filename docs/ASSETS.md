@@ -2,11 +2,11 @@
 
 3D-assets van de simulator: wat er is, hoe het eruit moet zien, hoe het gebouwd wordt en hoe je er een toevoegt. De assets zijn **alleen visueel**; physics-colliders blijven de eenvoudige primitives uit de code en het simulatiegedrag verandert niet.
 
-_Bijgewerkt: 2026-11-21_
+_Bijgewerkt: 2026-11-30_
 
 ## De asset library in het kort
 
-Sinds 2026-11-16 is er een modulaire library van **102 assets** in negen categorieën: items, light load, heavy load, sensors, operators, stations, warning devices, walkways en simulation. De volledige lijst met maten staat in [LIBRARY.md](LIBRARY.md); hoe je er scènes mee bouwt in [SCENES.md](SCENES.md).
+Sinds 2026-11-16 is er een modulaire library van **104 assets** in negen categorieën: items, light load, heavy load, sensors, operators, stations, warning devices, walkways en simulation. De volledige lijst met maten staat in [LIBRARY.md](LIBRARY.md); hoe je er scènes mee bouwt in [SCENES.md](SCENES.md).
 
 - **Catalogus**: `assets/library/catalog.json` beschrijft per asset de categorie, het modelbestand, de maten, de losse (bewegende) onderdelen, de hoogte van de origin en het gedrag in de simulatie. De app en de editor lezen alleen de catalogus; een asset toevoegen vraagt geen wijziging in de app, tenzij het nieuw gedrag krijgt.
 - **Modulair**: alle assets komen uit dezelfde bouwkit (`fslib/kit.py`: frame, poten, band, rollen, kast, buizenframe) en dezelfde maatvoering. Banden zijn 0,8 m breed met de bovenkant op 0,8 m; rollenbanen 1,3 m breed op 0,5 m; lengtes in stappen van 2, 4 en 6 m. Daardoor sluiten onderdelen op elkaar aan en ziet alles er als één familie uit.
@@ -14,13 +14,14 @@ Sinds 2026-11-16 is er een modulaire library van **102 assets** in negen categor
 
 | Bestand | Inhoud |
 |---------|--------|
-| `build_assets.py` | Startpunt: bouwt alles, schrijft de catalogus, thumbnails en contactbladen |
+| `build_assets.py` | Startpunt: bouwt alles, schrijft de catalogus, thumbnails en contactbladen; `--only` en `--sheets-only` bouwen een deel (zie *Engine en pijplijn*) |
 | `fslib/base.py` | Scène, materialen, geometrie, export; de eerste dertien MVP-modellen |
 | `fslib/kit.py` | Bouwkit, palet en modulematen |
 | `fslib/parts_transport.py` | Items, light load, heavy load |
 | `fslib/parts_plant.py` | Sensors, operators, warning devices, walkways, stations |
 
 - **Eigen ontwerpen**: elk model is een eigen ontwerp uit eigen code, met de gangbare soorten onderdelen van een kleine fabriekslijn (banden, sensoren, sorteerders, stations).
+- **Bochten**: `belt_conveyor_curved` heeft een eigen object `Belt` met een UV die langs de boog loopt (`u` = booglengte over de middellijn ÷ 0,25 m, oplopend in de rijrichting, `v` van binnen- naar buitenrand), in hetzelfde materiaal als de rechte band; de app schuift de textuur. `roller_conveyor_curved` heeft kegelrollen `Roller_00` … `Roller_32`: de top van elke rol ligt waterpas, de punt van de kegel in het middelpunt van de bocht. Elke rol draait om zijn eigen lokale X-as (in Godot-assen); een positieve draaiing beweegt de bovenkant in de rijrichting. De afstand van de draaias tot de bovenlijn op de middellijn staat als `rollerRadius` in de `params`.
 - **Gedrag**: 68 assets werken in de simulatie (conveyors, hellende band, sensoren (capacitief, inductief, reflectie, lichtscherm, vision), tank, potentiometer, digitaal display, sirene, encoder, veiligheidsdeur, glijgoten, vrije rollen, uitlijner, hoekaanslag, positioneerbalken, bochten, stops, pusher, diffuse sensor, emitter, removers, rail, drukknoppen, noodstop, keuzeschakelaar, signaallampen, signaalzuil, waarschuwingslamp, wielsorteerder, zwenkarm, kettingovername, draaitafel, pick & place, lift, palletiseerder, bewerkingscentrum, magazijnkraan met stelling, robotarm met 6 assen, emitters voor pallets en grondstof, decorstukken met botsvorm: schakelkast, bedieningszuil, leuning, bordes, trap, veiligheidshek), 20 zijn items, 1 is **alleen visueel** (de RFID-lezer). Stations zijn vereenvoudigd, met de bewegende delen wel als losse objecten voor later.
 - **Passieve onderdelen** (gedrag `passive`): de botsvormen staan als `colliders=[collider(...), ...]` bij het asset in het generatorscript en komen in de catalogus. Ze zijn in de assen van Godot (x langs de band, y omhoog, z dwars; Blender (x, y, z) is daar (x, z, −y)) en horen bij het model: pas je het model aan, pas dan ook de botsvormen aan.
 - **Bestanden**: `assets/library/<categorie>/<id>.glb`, met een kopie plus palet-thumbnails van 128 px in `src/FactorySim.App/library/`. Per categorie een contactblad in `docs/assets-preview/library_<categorie>.png`.
@@ -62,6 +63,21 @@ Tot nu toe werd alles in code opgebouwd uit primitives (`BoxMesh`, `PlaneMesh`) 
 ```
 
   Het script draait in een eigen Blender-proces op de achtergrond en raakt een eventueel open Blender-sessie niet. Het kan ook in een open Blender (Scripting → Run Script, of via de Blender MCP): de eerste keer maakt en toont het zijn eigen scène `FactorySim_Assets`, de tweede keer bouwt het daarin. Na een nieuwe export moet Godot de modellen opnieuw importeren (tweede regel).
+- **Een deel opnieuw bouwen**: opties na `--`:
+
+| Optie | Doet | Schrijft niet |
+|-------|------|---------------|
+| `--only=<id>[,<id>…]` | bouwt en exporteert alleen die assets, met hun palet-thumbnails | de catalogus, de `.blend` en de contactbladen |
+| `--sheets-only[=<categorie>[,…]]` | bouwt de hele library in het geheugen, zoals een volledige build, en maakt alleen de contactbladen opnieuw: alle, of die van de genoemde categorieën | `.glb`'s, de catalogus, de thumbnails en de `.blend` |
+| `--no-thumbnails` | volledige build zonder thumbnails en contactbladen | — |
+
+  `--only` maakt geen contactbladen: een blad uit een paar assets zou het blad van de hele categorie vervangen. Werk na `--only` het blad van die categorie bij met `--sheets-only=<categorie>`, bijvoorbeeld:
+
+```
+blender --background --factory-startup --python assets/blender_scripts/build_assets.py -- --sheets-only=light_load
+```
+
+  `--sheets-only` meldt in de regel `FACTORYSIM_SHEETS_VS_CATALOGUE` waar de library uit de generator afwijkt van `assets/library/catalog.json` (ids, categorie, maten). Staat daar iets, dan past het blad niet bij de catalogus en is een volledige build nodig. Een blad dat opnieuw gerenderd is, telt in git als gewijzigd, ook als het beeld gelijk bleef (de PNG bevat de datum van de render); zet zo'n blad terug.
 - **Bestanden**:
 
 ```
@@ -168,6 +184,10 @@ Na elke groep: thumbnails, zelftest van de scène, commit. Aan het eind: alle te
 
 Het script werkt in een eigen Blender-scène (`FactorySim_Assets`) en raakt andere scènes, objecten of collecties in het open bestand niet aan.
 
+## Grotere robotarmen (`robot_6axis_large`, `robot_6axis_xl`)
+
+Twee eigen ontwerpen met dezelfde delen en dezelfde namen als de kleine robot (`Pedestal`, `Base`, `Link_1` … `Link_6`), met de maten van een robot met 1,39 m en 1,99 m bereik; de kengetallen (maten, snelheden, maximale last 12 en 25 kg) zijn alleen een orde van grootte en staan als `params` in de catalogus, uit dezelfde tabel in de generator (`ROBOT_LARGE`, `ROBOT_XL` in `fslib/parts_plant.py`) als het model zelf. De vorm is zwaarder dan die van de kleine robot: dikkere wanden, grotere motoren en kappen, een zuignap van 0,12 m en 0,16 m doorsnede. Elk model heeft 4.336 driehoeken. De sokkel van het extra grote model is 0,30 m hoog in het model, maar de standaardinstelling is 0 m (op de vloer); de app rekt de sokkel uit zijn eigen hoogte. Zie [SCENES.md](SCENES.md), *Robotarm*, voor de maten.
+
 ## Robotarm 6 assen (`robot_6axis`)
 
 Eigen ontwerp uit de generator (`_robot_6axis` in `fslib/parts_plant.py`), in de stijl van de library: oranje schakels (`FS_Orange`, zoals de arm van het bewerkingscentrum), donkere asdeksels en motoren, een stalen flens en een blauwe zuignap met balg (zoals bij pick & place), op een grijze sokkel. 3.148 driehoeken.
@@ -199,13 +219,15 @@ Het logo is 2D en staat los van de modellen; de regel over een subagent voor 3D-
 
 | Bestand | Wat |
 |---------|-----|
-| `assets/branding/factorysim-icon.svg` | Het icoon, 512 × 512 (ladderlijn, band met doos, photo-eye) |
-| `assets/branding/factorysim-icon-small.svg` | Eenvoudige versie voor 16 en 24 px: kader, band en een grotere doos, dikke lijnen |
-| `assets/branding/factorysim-logo.svg` | Icoon met de naam, "Factory" donkerblauw |
-| `assets/branding/factorysim-logo-light.svg` | Hetzelfde voor op donker: "Factory" licht (`#E8ECF2`) |
+| `assets/branding/ladderlane-icon.svg` | Het icoon, 512 × 512 (ladderlijn, band met doos, photo-eye) |
+| `assets/branding/ladderlane-icon-small.svg` | Eenvoudige versie voor 16 en 24 px: kader, band en een grotere doos, dikke lijnen |
+| `assets/branding/ladderlane-logo.svg` | Icoon met de naam: "Ladder" donkerblauw, "lane" amber |
+| `assets/branding/ladderlane-logo-light.svg` | Hetzelfde voor op donker: "Ladder" licht (`#E8ECF2`) |
 | `src/FactorySim.App/branding/icon.svg` | Kopie van het icoon voor `config/icon` (een unit test controleert dat hij gelijk is) |
 | `src/FactorySim.App/branding/icon.ico` | 16, 24 (kleine versie), 32, 48, 64, 128 en 256 px voor `config/windows_native_icon` en straks het exe-icoon |
 | `src/FactorySim.App/branding/splash.png` | Het lichte logo, 640 px breed op een doorzichtig vlak van 720 × 200, voor `boot_splash/image` |
+
+De naam in de logo's bestaat uit paden (de letters van Inter SemiBold, SIL OFL 1.1), geen `<text>`: er is geen lettertype nodig om ze te tonen en het lettertype zelf staat niet in de repo. Opnieuw tekenen: `py tools/branding/build_wordmark.py --godot=<Godot console exe> --font=<Inter, de variabele versie>`; Godot leest de omtrekken uit het lettertype (`tools/branding/wordmark.gd`).
 
 Pas alleen de SVG's in `assets/branding/` aan, nooit de PNG's of de `.ico`. Daarna:
 
@@ -214,7 +236,7 @@ py tools/branding/build_branding.py --preview
 & $godot --headless --path src/FactorySim.App --import
 ```
 
-Het script heeft Inkscape nodig (`C:\Program Files\Inkscapein\inkscape.com`, anders `--inkscape=…`); de app zelf niet. `--preview` zet de renders op 16, 24, 32 en 256 px in `docs/assets-preview/branding_icon_*.png`. De `.import`-bestanden naast `icon.svg` en `splash.png` horen in git. Controle: `BrandingFilesTests` (unit) en de zelftest `ui` (het icoon laadt als 512 × 512).
+Het script heeft Inkscape nodig (`C:\Program Files\Inkscape\bin\inkscape.com`, anders `--inkscape=…`); de app zelf niet. `--preview` zet de renders op 16, 24, 32 en 256 px in `docs/assets-preview/branding_icon_*.png`. De `.import`-bestanden naast `icon.svg` en `splash.png` horen in git. Controle: `BrandingFilesTests` (unit) en de zelftest `ui` (het icoon laadt als 512 × 512).
 
 ## Stand en afwijkingen (2026-11-15)
 

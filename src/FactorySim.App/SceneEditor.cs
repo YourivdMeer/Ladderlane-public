@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using FactorySim.App.Parts;
 using FactorySim.App.Ui;
+using FactorySim.Core.Plc;
 using FactorySim.Core.Scenes;
+using FactorySim.Core.Tags;
 using Godot;
 
 namespace FactorySim.App;
@@ -43,6 +45,11 @@ public partial class SceneEditor : CanvasLayer
     private SpinBox _itemYaw = null!;
     private VBoxContainer _paramBox = null!;
     private Label _itemTags = null!;
+    private VBoxContainer _itemTagsBox = null!;
+    private readonly List<(string Tag, string Text, bool Own)> _portFields = new();
+    private readonly List<(string Tag, string Text, bool Own)> _portVariables = new();
+    private int _portsEpoch;
+    private ConfirmationDialog _renumberDialog = null!;
     private readonly List<SceneItem> _clipboard = new();
     private readonly List<string> _selection = new();
     private readonly List<MeshInstance3D> _groupMarks = new();
@@ -66,6 +73,12 @@ public partial class SceneEditor : CanvasLayer
     private SpinBox _floorLength = null!;
     private SpinBox _floorWidth = null!;
     private Vector3? _lastFloorPoint;
+    private PlacementMode _placementMode = PlacementMode.Grid;
+    private double _gridSize = Scene.GridStep;
+    private Vector2? _grab;
+    private Button _gridButton = null!;
+    private Button _freeButton = null!;
+    private OptionButton _gridSizeList = null!;
     private FileDialog _fileDialog = null!;
     private Action<string>? _onFileChosen;
 
@@ -84,6 +97,25 @@ public partial class SceneEditor : CanvasLayer
     }
 
     public bool DesignMode { get; private set; }
+
+    /// <summary>The fields of <i>Aansluitingen</i> now: the tag, the address shown and whether it is an own address. For the self-test.</summary>
+    public IReadOnlyList<(string Tag, string Text, bool Own)> PortFields => _portFields;
+
+    /// <summary>The fields of <i>Aansluitingen</i> with the name of the PLC variable: the tag, the name shown and whether the user chose it. For the self-test.</summary>
+    public IReadOnlyList<(string Tag, string Text, bool Own)> PortVariables => _portVariables;
+
+    /// <summary>Plan 41: placing on a grid (the standard) or free. Change it with <see cref="SetPlacementMode"/>.</summary>
+    public PlacementMode PlacementMode => _placementMode;
+
+    /// <summary>Plan 41: the size of the grid in metres in <see cref="PlacementMode.Grid"/>. Change it with <see cref="SetGridSize"/>.</summary>
+    public double GridSize => _gridSize;
+
+    /// <summary>The toolbar buttons and the list of grid sizes, for the self-test.</summary>
+    public Button GridButton => _gridButton;
+
+    public Button FreeButton => _freeButton;
+
+    public OptionButton GridSizeList => _gridSizeList;
 
     public string? SelectedId => _selectedId;
 
@@ -161,6 +193,8 @@ public partial class SceneEditor : CanvasLayer
         BuildFileDialog();
         BuildFloorDialog();
         BuildSimTagsDialog();
+        BuildRenumberDialog();
+        BuildPanelDesigner();
         BuildGalleryDialog();
         BuildBlockDialogs();
         BuildAutosave();
@@ -174,12 +208,208 @@ public partial class SceneEditor : CanvasLayer
     // ------------------------------------------------------------ operations
     // The buttons and the mouse use these; so does the self-test.
 
+    /// <summary>
+    /// Switches between placing on the grid and placing free (plan 41). The buttons, the key G, the settings and the
+    /// self-test all use this one operation. Nothing that is placed moves, and it is no step for undo. A line in the
+    /// status bar only when the mode really changes while designing.
+    /// </summary>
+    public void SetPlacementMode(PlacementMode mode)
+    {
+        bool changed = mode != _placementMode;
+        _placementMode = mode;
+        UpdatePlacementUi();
+        if (!changed)
+        {
+            return;
+        }
+
+        ApplyFieldSteps();
+        RefreshPointer();
+        if (DesignMode)
+        {
+            ShowStatus(mode == PlacementMode.Free ? T("place.now.free") : T("place.now.grid", SizeText(_gridSize)));
+        }
+    }
+
+    /// <summary>The size of the grid (one of <see cref="Placement.GridSizes"/>; anything else is 0.25 m), like <see cref="SetPlacementMode"/>.</summary>
+    public void SetGridSize(double size)
+    {
+        size = Placement.GridSizes.Contains(size) ? size : Scene.GridStep;
+        bool changed = size != _gridSize;
+        _gridSize = size;
+        UpdatePlacementUi();
+        if (!changed)
+        {
+            return;
+        }
+
+        ApplyFieldSteps();
+        RefreshPointer();
+        if (DesignMode)
+        {
+            ShowStatus(T("place.gridsize", SizeText(size)));
+        }
+    }
+
+    private static string SizeText(double size) => size.ToString("0.##", System.Globalization.CultureInfo.CurrentCulture);
+
+    /// <summary>Puts the buttons and the list in the state of the mode; the list is grey in Free.</summary>
+    private void UpdatePlacementUi()
+    {
+        if (_gridButton is null)
+        {
+            return;
+        }
+
+        _gridButton.SetPressedNoSignal(_placementMode == PlacementMode.Grid);
+        _freeButton.SetPressedNoSignal(_placementMode == PlacementMode.Free);
+        int index = Array.IndexOf(Placement.GridSizes.ToArray(), _gridSize);
+        _gridSizeList.Select(index < 0 ? 1 : index);
+        _gridSizeList.Disabled = _placementMode == PlacementMode.Free;
+    }
+
+    /// <summary>The steps of the fields X, Z and Draaiing follow the mode and the grid (plan 41).</summary>
+    private void ApplyFieldSteps()
+    {
+        if (_itemX is null)
+        {
+            return;
+        }
+
+        foreach (SpinBox box in new[] { _itemX, _itemZ })
+        {
+            box.Step = Placement.ValueStep;
+            box.CustomArrowStep = Placement.ArrowStep(_placementMode, _gridSize);
+            box.CustomArrowRound = true;
+        }
+
+        _itemYaw.Step = Placement.YawValueStep;
+        _itemYaw.CustomArrowStep = Placement.YawArrowStep(_placementMode);
+        _itemYaw.CustomArrowRound = true;
+    }
+
+    /// <summary>Works out the ghost or the drag again at the last place of the mouse, after the mode or the grid changed.</summary>
+    private void RefreshPointer()
+    {
+        if (_lastFloorPoint is { } point && DesignMode)
+        {
+            OnFloorPointMoved(point);
+        }
+    }
+
+    /// <summary>Where the origin of a dragged item goes for a point on the floor plus the grab offset: on the grid, or to the millimetre.</summary>
+    private (double X, double Z) AlignDragTarget(double x, double z) =>
+        (Placement.Align(x, _placementMode, _gridSize), Placement.Align(z, _placementMode, _gridSize));
+
+    /// <summary>
+    /// Gives a tag the address in <paramref name="text"/> (plan 43): a number or an IEC address. A bit that belongs to an automatic tag
+    /// is swapped, an empty text makes the tag automatic. One step for undo. Returns the reason it was refused, or null.
+    /// </summary>
+    public string? SetTagAddress(string tag, string? text) => ApplyIo(IoAssignment.SetAddress(_main.Scene.Tags, tag, text), tag, variable: false);
+
+    /// <summary>
+    /// Gives a tag the name of its PLC variable (plan 43), with or without <c>IO.</c>; an empty text makes it automatic. It must be an
+    /// IEC identifier, no reserved word and unique whatever the case. One step for undo. Returns the reason it was refused, or null.
+    /// </summary>
+    public string? SetTagVariable(string tag, string? text) => ApplyIo(IoAssignment.SetVariable(_main.Scene.Tags, tag, text), tag, variable: true);
+
+    /// <summary>Makes the name of the PLC variable of a tag automatic again: made from the tag name. One step for undo.</summary>
+    public string? ResetTagVariable(string tag) => SetTagVariable(tag, null);
+
+    /// <summary>Makes the address of a tag automatic again: the lowest free place in its area. One step for undo.</summary>
+    public string? ResetTagAddress(string tag) => ApplyIo(IoAssignment.ResetAddress(_main.Scene.Tags, tag), tag, variable: false);
+
+    /// <summary>Numbers every address again from 0 in the order of the scene; own addresses are gone, names stay. One step for undo.</summary>
+    public string? RenumberAddresses()
+    {
+        if (!DesignMode)
+        {
+            return RefuseIo(T("io.address.designonly"));
+        }
+
+        _history.Record(_main.Scene);
+        try
+        {
+            SceneTags.Renumber(_main.Scene, _main.Catalog);
+        }
+        catch (SceneException e)
+        {
+            _history.DropLast();
+            return RefuseIo(e.Message);
+        }
+
+        string? error = Rebuild();
+        if (error is not null)
+        {
+            _history.DropLast();
+            return error;
+        }
+
+        ShowStatus(T("scene.renumber.done"));
+        return null;
+    }
+
+    private string? ApplyIo(IoResult result, string tag, bool variable)
+    {
+        if (!DesignMode)
+        {
+            return RefuseIo(T("io.address.designonly"));
+        }
+
+        if (!result.Ok)
+        {
+            return RefuseIo(result.Error!);
+        }
+
+        if (!result.Changed)
+        {
+            RefreshIoViews();               // the field may still show what was typed
+            return null;
+        }
+
+        TagMapEntry[] before = _main.Scene.Tags.ToArray();
+        _history.Record(_main.Scene);
+        _main.Scene.Tags.Clear();
+        _main.Scene.Tags.AddRange(result.Tags);
+        string? error = Rebuild();
+        if (error is not null)
+        {
+            _history.DropLast();
+            _main.Scene.Tags.Clear();
+            _main.Scene.Tags.AddRange(before);
+            Rebuild();
+            return error;
+        }
+
+        TagMapEntry? now = _main.Scene.Tags.FirstOrDefault(entry => entry.Name == tag);
+        ShowStatus(result.Message ?? (now is null ? string.Empty
+            : variable ? T("io.variable.changed.one", tag, now.Variable ?? string.Empty)
+            : T("io.address.changed", tag, now.IecAddress ?? string.Empty)));
+        return null;
+    }
+
+    /// <summary>Shows a refusal and puts the fields and the cells back as they were.</summary>
+    private string RefuseIo(string error)
+    {
+        ShowStatus(error, isError: true);
+        RefreshIoViews();
+        return error;
+    }
+
+    private void RefreshIoViews()
+    {
+        UpdateSelectionUi();
+        _main.Hud.RefreshIo();
+    }
+
     public void SetDesignMode(bool design)
     {
         if (design == DesignMode)
         {
             return;
         }
+
+        _main.Hud.IoEditable = design;               // plan 43: the cells of the I/O list can be typed in while designing
 
         if (!design)
         {
@@ -210,28 +440,35 @@ public partial class SceneEditor : CanvasLayer
         if (design)
         {
             _sceneName.Text = _main.Scene.Name;
-            ShowStatus("Kies een onderdeel in de library en klik op de vloer om het te plaatsen.");
+            ShowStatus(T("editor.hint.design"));
         }
         else
         {
-            ShowStatus("Simuleren: druk op Run. Zonder PLC stuur je actuatoren met Force in de tag-tabel.");
+            ShowStatus(T("editor.hint.simulate"));
         }
     }
 
-    public string? NewScene()
+    /// <summary>
+    /// Starts an empty scene. Plan 42: from the menu (<paramref name="panelFixed"/> false) it has no Start button,
+    /// Stop button or Run lamp; the self-tests keep the default, which has them.
+    /// </summary>
+    public string? NewScene(bool panelFixed = true)
     {
         Select(null);
         _history.Clear();
-        string? error = _main.ApplyScene(new Scene());
+        var fresh = new Scene();
+        fresh.SetPanelFixed(panelFixed, _main.Catalog);
+        string? error = _main.ApplyScene(fresh);
         if (error is null)
         {
             _main.NoteScenePath(null);
+            _main.ResetPlcProject();
             MarkSaved();
         }
 
         _sceneName.Text = _main.Scene.Name;
         UpdateHistoryButtons();
-        return Report(error, "Nieuwe, lege scène.");
+        return Report(error, T("editor.newscene"));
     }
 
     /// <summary>Places an asset at a floor position and selects it. Returns null when it cannot be placed.</summary>
@@ -240,15 +477,16 @@ public partial class SceneEditor : CanvasLayer
         CatalogAsset? asset = _main.Catalog.Find(assetId);
         if (asset is null || !asset.IsPlaceable)
         {
-            ShowStatus($"'{assetId}' kan niet geplaatst worden.", isError: true);
+            ShowStatus(T("editor.cannotplace", assetId), isError: true);
             return null;
         }
 
         _history.Record(_main.Scene);
-        SceneItem item = _main.Scene.Add(asset, x, z, yaw);
+        SceneItem item = _main.Scene.Add(asset, x, z, yaw, _placementMode, _gridSize);
         if (clickedOn is not null)
         {
             item = _main.Scene.Place(item.Id, clickedOn.X, clickedOn.Z, clickedOn.Yaw);   // plan 17: same undo step
+            item = ApplySide(item, asset, clickedOn);
         }
 
         if (Rebuild() is not null)
@@ -261,8 +499,8 @@ public partial class SceneEditor : CanvasLayer
 
         Select(item.Id);
         ShowStatus(asset.IsFunctional
-            ? $"{item.Name} geplaatst."
-            : $"{item.Name} geplaatst — alleen visueel, heeft geen gedrag in de simulatie.");
+            ? T("editor.placed", item.Name)
+            : T("editor.placed.visual", item.Name));
         return item;
     }
 
@@ -394,13 +632,41 @@ public partial class SceneEditor : CanvasLayer
         }
 
         SceneItem item = _main.Scene.Find(_selectedId)!;
-        if (Scene.Snap(x) == item.X && Scene.Snap(z) == item.Z)
+        if (Placement.Align(x, _placementMode, _gridSize) == item.X && Placement.Align(z, _placementMode, _gridSize) == item.Z)
         {
             return;
         }
 
         _history.Record(_main.Scene);
-        _main.Scene.Move(_selectedId, x, z);
+        _main.Scene.Move(_selectedId, x, z, _placementMode, _gridSize);
+        Rebuild();
+    }
+
+    /// <summary>Moves the selected item along X only (the field X): Z stays exactly where it was (plan 41).</summary>
+    public void MoveSelectedX(double x)
+    {
+        if (_selectedId is null || _main.Scene.Find(_selectedId) is not { } item
+            || Placement.Align(x, _placementMode, _gridSize) == item.X)
+        {
+            return;
+        }
+
+        _history.Record(_main.Scene);
+        _main.Scene.MoveX(_selectedId, x, _placementMode, _gridSize);
+        Rebuild();
+    }
+
+    /// <summary>Moves the selected item along Z only (the field Z): X stays exactly where it was (plan 41).</summary>
+    public void MoveSelectedZ(double z)
+    {
+        if (_selectedId is null || _main.Scene.Find(_selectedId) is not { } item
+            || Placement.Align(z, _placementMode, _gridSize) == item.Z)
+        {
+            return;
+        }
+
+        _history.Record(_main.Scene);
+        _main.Scene.MoveZ(_selectedId, z, _placementMode, _gridSize);
         Rebuild();
     }
 
@@ -413,13 +679,22 @@ public partial class SceneEditor : CanvasLayer
         }
 
         double current = _main.Scene.Find(_selectedId)!.Yaw;
-        if (Math.Abs(current - degrees) < 0.01)
+        double target = Placement.AlignYaw(degrees, _placementMode);      // plan 41: a typed 37 is 30 in Grid
+        if (Math.Abs(current - target) < 0.01)
         {
+            // Nothing to do, but the field may show what was typed: show what the item has.
+            if (Math.Abs(_itemYaw.Value - current) >= 0.01)
+            {
+                _updatingSelectionUi = true;
+                _itemYaw.Value = current;
+                _updatingSelectionUi = false;
+            }
+
             return;
         }
 
         _history.Record(_main.Scene);
-        _main.Scene.Rotate(_selectedId, degrees - current);
+        _main.Scene.Rotate(_selectedId, target - current);
         Rebuild();
     }
 
@@ -449,8 +724,8 @@ public partial class SceneEditor : CanvasLayer
         if (_clipboard.Count > 0)
         {
             ShowStatus(_clipboard.Count == 1
-                ? $"{_clipboard[0].Name} gekopieerd. Ctrl+V plakt bij de muis."
-                : $"{_clipboard.Count} onderdelen gekopieerd. Ctrl+V plakt ze bij de muis.");
+                ? T("editor.copied.one", _clipboard[0].Name)
+                : T("editor.copied.many", _clipboard.Count));
         }
     }
 
@@ -464,15 +739,15 @@ public partial class SceneEditor : CanvasLayer
 
         _history.Record(_main.Scene);
         return _clipboard.Count == 1
-            ? FinishCopy(_main.Scene.Paste(_clipboard[0], x, z))
-            : FinishCopyMany(_main.Scene.PasteMany(_clipboard.ToArray(), x, z));
+            ? FinishCopy(_main.Scene.Paste(_clipboard[0], x, z, _placementMode, _gridSize))
+            : FinishCopyMany(_main.Scene.PasteMany(_clipboard.ToArray(), x, z, _placementMode, _gridSize));
     }
 
     /// <summary>Takes back the last change to the scene.</summary>
-    public bool Undo() => Restore(_history.Undo(_main.Scene), "Ongedaan gemaakt.");
+    public bool Undo() => Restore(_history.Undo(_main.Scene), T("editor.undone"));
 
     /// <summary>Does the change that was undone last again.</summary>
-    public bool Redo() => Restore(_history.Redo(_main.Scene), "Opnieuw gedaan.");
+    public bool Redo() => Restore(_history.Redo(_main.Scene), T("editor.redone"));
 
     /// <summary>Filters the library panel: a category id (null for all) and a search text.</summary>
     public void SetPaletteFilter(string? categoryId, string search)
@@ -493,7 +768,7 @@ public partial class SceneEditor : CanvasLayer
         }
 
         Select(copy.Id);
-        ShowStatus($"{copy.Name} toegevoegd als kopie.");
+        ShowStatus(T("editor.duplicated.one", copy.Name));
         return copy;
     }
 
@@ -509,7 +784,7 @@ public partial class SceneEditor : CanvasLayer
         }
 
         SelectMany(copies.Select(copy => copy.Id).ToArray());
-        ShowStatus($"{copies.Count} onderdelen toegevoegd als kopie.");
+        ShowStatus(T("editor.duplicated.many", copies.Count));
         return copies.Count > 0 ? copies[0] : null;
     }
 
@@ -622,7 +897,7 @@ public partial class SceneEditor : CanvasLayer
         if (_selection.Count > 1)
         {
             // A group turns about its own middle.
-            (double cx, double cz) = _main.Scene.Centre(_selection.ToArray());
+            (double cx, double cz) = _main.Scene.Centre(_selection.ToArray(), _placementMode, _gridSize);
             _main.Scene.RotateMany(_selection.ToArray(), degrees, cx, cz);
         }
         else
@@ -640,13 +915,13 @@ public partial class SceneEditor : CanvasLayer
             return;
         }
 
-        string name = _selection.Count > 1 ? $"{_selection.Count} onderdelen" : _main.Scene.Find(_selectedId)?.Name ?? _selectedId;
+        string name = _selection.Count > 1 ? T("editor.parts", _selection.Count) : _main.Scene.Find(_selectedId)?.Name ?? _selectedId;
         _history.Record(_main.Scene);
         _main.Scene.RemoveMany(_selection.ToArray());
         _selection.Clear();
         _selectedId = null;
         Rebuild();
-        ShowStatus($"{name} verwijderd.");
+        ShowStatus(T("editor.deleted", name));
     }
 
     public string? RenameSelected(string name)
@@ -665,7 +940,7 @@ public partial class SceneEditor : CanvasLayer
         _history.Record(_main.Scene);
         try
         {
-            _main.Scene.Rename(_selectedId, name);
+            SceneTags.Rename(_main.Scene, _main.Catalog, _selectedId, name);        // plan 43: the tags keep their addresses
         }
         catch (SceneException e)
         {
@@ -677,7 +952,7 @@ public partial class SceneEditor : CanvasLayer
         string? error = Rebuild();
         if (error is not null)
         {
-            _main.Scene.Rename(_selectedId, previous);      // e.g. the new name clashed with a tag
+            SceneTags.Rename(_main.Scene, _main.Catalog, _selectedId, previous);      // e.g. the new name clashed with a tag
             _history.DropLast();
             Rebuild();
             ShowStatus(error, isError: true);
@@ -686,10 +961,19 @@ public partial class SceneEditor : CanvasLayer
         return error;
     }
 
-    /// <summary>Saves or exports the scene. user:// for the own scenes folder, any path for export.</summary>
-    public string? SaveTo(string path)
+    /// <summary>
+    /// Saves or exports the scene. user:// for the own scenes folder, any path for export. Plan 68: the program is saved next to the scene
+    /// (<c>.fsplc.json</c>), also with an export. A program file there that cannot be read is not overwritten before the user says so:
+    /// without <paramref name="replaceBrokenProgram"/> nothing is saved and the text says why.
+    /// </summary>
+    public string? SaveTo(string path, bool replaceBrokenProgram = false)
     {
         path = ScenePaths.WithSceneExtension(path);     // plan 22: an old .fslevel.json is written back as .fsscene.json
+        if (!replaceBrokenProgram && _main.PlcFileAt(path) is { Status: PlcFileStatus.Broken } broken)
+        {
+            return RefuseBrokenProgram(path, broken.Problem is { } problem ? Main.PlcReason(problem) : null);
+        }
+
         _main.Scene.Name = string.IsNullOrWhiteSpace(_sceneName.Text) ? _main.Scene.Name : _sceneName.Text.Trim();
         string before = AutosaveScenePath;
         string? error = _main.SaveSceneFile(path);
@@ -700,7 +984,7 @@ public partial class SceneEditor : CanvasLayer
             MarkSaved();
         }
 
-        return Report(error, $"Opgeslagen: {Display(path)}");
+        return Report(error, T("editor.saved", Display(path)) + (_main.LastSaveWroteProgram ? " " + T("plcfile.saved") : string.Empty));
     }
 
     /// <summary>Opens or imports a scene file.</summary>
@@ -716,14 +1000,16 @@ public partial class SceneEditor : CanvasLayer
             _sceneName.Text = _main.Scene.Name;
             MarkSaved();
             int skipped = _main.View.Skipped.Count;
-            ShowStatus(skipped == 0
-                ? $"Geladen: {Display(path)}"
-                : $"Geladen met {skipped} onbekend(e) onderdeel/onderdelen overgeslagen: {string.Join(", ", _main.View.Skipped)}",
-                isError: skipped > 0);
+            ShowStatus((skipped == 0
+                ? T("editor.loaded", Display(path))
+                : T("editor.loaded.skipped", skipped, string.Join(", ", _main.View.Skipped)))
+                + (_main.TagNotice.Length > 0 ? " " + _main.TagNotice : string.Empty)
+                + (_main.PlcFileNotice.Length > 0 ? " " + _main.PlcFileNotice : string.Empty),
+                isError: skipped > 0 || _main.PlcFileNotice.Length > 0);
         }
         else
         {
-            ShowStatus($"Laden mislukt: {error}", isError: true);
+            ShowStatus(T("editor.loadfailed", error), isError: true);
         }
 
         if (error is null)
@@ -780,11 +1066,15 @@ public partial class SceneEditor : CanvasLayer
 
     private void OnMouseMoved(Vector2 mouse)
     {
-        if (FloorPoint(mouse) is not { } point)
+        if (FloorPoint(mouse) is { } point)
         {
-            return;
+            OnFloorPointMoved(point);
         }
+    }
 
+    /// <summary>The mouse is over this point on the floor: move the ghost, grow the frame or move the dragged items.</summary>
+    private void OnFloorPointMoved(Vector3 point)
+    {
         _lastFloorPoint = point;
         if (MoveBlockGhost(point))
         {
@@ -793,10 +1083,11 @@ public partial class SceneEditor : CanvasLayer
 
         if (_ghost is not null && _placing is not null)
         {
-            _placeSnap = ClickingOn() ? ScenePorts.SnapNew(_main.Scene, _main.Catalog, _placing, _placingYaw, point.X, point.Z) : null;
+            _placeSnap = ClickingOn() ? ScenePorts.SnapNew(_main.Scene, _main.Catalog, _placing, _placingYaw, point.X, point.Z, _placementMode, _gridSize) : null;
             _ghost.Position = _placeSnap is { } snap
                 ? new Vector3((float)snap.X, (float)_placing.OriginHeight, (float)snap.Z)
-                : new Vector3((float)Scene.Snap(point.X), (float)_placing.OriginHeight, (float)Scene.Snap(point.Z));
+                : new Vector3((float)Placement.Align(point.X, _placementMode, _gridSize), (float)_placing.OriginHeight,
+                    (float)Placement.Align(point.Z, _placementMode, _gridSize));
             _ghost.RotationDegrees = new Vector3(0.0f, (float)(_placeSnap?.Yaw ?? _placingYaw), 0.0f);
             ShowSnapDot(_placeSnap);
         }
@@ -815,12 +1106,18 @@ public partial class SceneEditor : CanvasLayer
         {
             // Move the nodes directly while dragging, all by the same amount; the scene follows on release.
             // Plan 17: a belt or curve near the free end of another clicks onto it, unless Alt is held.
+            // Plan 41: the item keeps the place where it was grabbed, so what goes to the grid or to the click is
+            // the mouse plus the difference between the item's origin and the mouse at the press.
+            Vector2 grab = _grab ?? Vector2.Zero;
+            double gx = point.X + grab.X;
+            double gz = point.Z + grab.Y;
             _dragSnap = ClickingOn()
-                ? ScenePorts.Snap(_main.Scene, _main.Catalog, _selection.Append(primary.Id), primary.Id, point.X, point.Z)
+                ? ScenePorts.Snap(_main.Scene, _main.Catalog, _selection.Append(primary.Id), primary.Id, gx, gz, _placementMode, _gridSize)
                 : null;
             float turn = (float)(_dragSnap?.TurnDegrees ?? 0.0);
-            float dx = (float)((_dragSnap?.X ?? Scene.Snap(point.X)) - primary.X);
-            float dz = (float)((_dragSnap?.Z ?? Scene.Snap(point.Z)) - primary.Z);
+            (double targetX, double targetZ) = AlignDragTarget(gx, gz);
+            float dx = (float)((_dragSnap?.X ?? targetX) - primary.X);
+            float dz = (float)((_dragSnap?.Z ?? targetZ) - primary.Z);
             var pivot = new Vector3((float)primary.X, 0.0f, (float)primary.Z);
             foreach ((string id, Vector3 origin) in _dragOrigins)
             {
@@ -887,7 +1184,7 @@ public partial class SceneEditor : CanvasLayer
         {
             if (!_main.Scene.OnFloor(point.X, point.Z))
             {
-                ShowStatus("Dat is buiten de vloer. Kies een plek op de vloer.", isError: true);
+                ShowStatus(T("editor.offfloor"), isError: true);
                 return;
             }
 
@@ -920,6 +1217,7 @@ public partial class SceneEditor : CanvasLayer
 
         _dragging = hit is not null;
         _dragPrimary = hit?.Id;
+        _grab = hit is null ? null : new Vector2((float)(hit.X - point.X), (float)(hit.Z - point.Z));
         _dragOrigins.Clear();
         _dragYaws.Clear();
         _dragMarks.Clear();
@@ -968,6 +1266,7 @@ public partial class SceneEditor : CanvasLayer
         _dragging = false;
         _dragDelta = null;
         _dragPrimary = null;
+        _grab = null;
         _dragSnap = null;
         _dragOrigins.Clear();
         _dragYaws.Clear();
@@ -992,6 +1291,9 @@ public partial class SceneEditor : CanvasLayer
                 break;
             case Key.R:
                 RotateSelected();
+                break;
+            case Key.G:
+                SetPlacementMode(_placementMode == PlacementMode.Free ? PlacementMode.Grid : PlacementMode.Free);
                 break;
             case Key.Delete:
             case Key.Backspace:
@@ -1024,8 +1326,8 @@ public partial class SceneEditor : CanvasLayer
 
     private void BuildToolbar()
     {
-        _designButton = Shell.MakeButton("✎ Ontwerpen", () => SetDesignMode(true), "De scène bouwen en aanpassen");
-        _simulateButton = Shell.MakeButton("▶ Simuleren", () => SetDesignMode(false), "De scène laten draaien");
+        _designButton = Shell.MakeButton(T("mode.design"), () => SetDesignMode(true), T("mode.design.tooltip"));
+        _simulateButton = Shell.MakeButton(T("mode.simulate"), () => SetDesignMode(false), T("mode.simulate.tooltip"));
         _designButton.ToggleMode = true;
         _simulateButton.ToggleMode = true;
         _shell.ToolbarMode.AddChild(_designButton);
@@ -1033,9 +1335,9 @@ public partial class SceneEditor : CanvasLayer
         UpdateModeButtons();
 
         HBoxContainer bar = _shell.ToolbarEdit;
-        var menu = new MenuButton { Text = "Scène ▾", Flat = false, FocusMode = Control.FocusModeEnum.None };
+        var menu = new MenuButton { Text = T("scene.menu"), Flat = false, FocusMode = Control.FocusModeEnum.None };
         PopupMenu popup = menu.GetPopup();
-        string[] entries = { "Nieuw", "Opslaan", "Openen…", "Exporteren…", "Importeren…", "Vloer…", "Simulatie-tags…", "Beschrijving…" };
+        string[] entries = { T("scene.menu.new"), T("scene.menu.save"), T("scene.menu.open"), T("scene.menu.export"), T("scene.menu.import"), T("scene.menu.floor"), T("scene.menu.simtags"), T("scene.menu.description"), T("scene.menu.panel"), T("scene.menu.renumber") };
         for (int i = 0; i < entries.Length; i++)
         {
             popup.AddItem(entries[i], i);
@@ -1046,7 +1348,7 @@ public partial class SceneEditor : CanvasLayer
             switch (id)
             {
                 case 0:
-                    NewScene();
+                    NewScene(false);
                     break;
                 case 1:
                     SaveTo(DefaultSavePath());
@@ -1069,41 +1371,64 @@ public partial class SceneEditor : CanvasLayer
                 case 7:
                     AskDescription();
                     break;
+                case 8:
+                    AskPanel();
+                    break;
+                case 9:
+                    _renumberDialog.PopupCentered();
+                    break;
             }
         };
         bar.AddChild(menu);
 
-        _sceneName = new LineEdit { CustomMinimumSize = new Vector2(190.0f, 0.0f), TooltipText = "Naam van de scène" };
+        _sceneName = new LineEdit { CustomMinimumSize = new Vector2(190.0f, 0.0f), TooltipText = T("scene.name.tooltip") };
         _sceneName.TextChanged += text => _main.Scene.Name = text;
         bar.AddChild(_sceneName);
 
-        _undoButton = Shell.MakeButton("↶", () => Undo(), "Ongedaan maken (Ctrl+Z)");
-        _redoButton = Shell.MakeButton("↷", () => Redo(), "Opnieuw (Ctrl+Y)");
+        _undoButton = Shell.MakeButton("↶", () => Undo(), T("editor.undo.tooltip"));
+        _redoButton = Shell.MakeButton("↷", () => Redo(), T("editor.redo.tooltip"));
         bar.AddChild(_undoButton);
         bar.AddChild(_redoButton);
         UpdateHistoryButtons();
+
+        // Plan 41: Grid or Free, and the size of the grid.
+        _gridButton = Shell.MakeButton(T("place.grid"), () => SetPlacementMode(PlacementMode.Grid), T("place.grid.tooltip"));
+        _freeButton = Shell.MakeButton(T("place.free"), () => SetPlacementMode(PlacementMode.Free), T("place.free.tooltip"));
+        _gridButton.ToggleMode = true;
+        _freeButton.ToggleMode = true;
+        _gridSizeList = new OptionButton { FocusMode = Control.FocusModeEnum.None, TooltipText = T("place.gridsize.tooltip") };
+        foreach (double size in Placement.GridSizes)
+        {
+            _gridSizeList.AddItem(SizeText(size) + " m");
+        }
+
+        _gridSizeList.ItemSelected += index => SetGridSize(Placement.GridSizes[(int)index]);
+        bar.AddChild(_gridButton);
+        bar.AddChild(_freeButton);
+        bar.AddChild(_gridSizeList);
+        UpdatePlacementUi();
     }
 
     private void BuildLibraryPanel()
     {
         VBoxContainer column = _shell.Left;
         column.AddChild(Shell.Heading("Library"));
-        _paletteSearch = new LineEdit { PlaceholderText = "Zoek onderdeel", ClearButtonEnabled = true };
+        _paletteSearch = new LineEdit { PlaceholderText = T("library.search"), ClearButtonEnabled = true };
         _paletteSearch.TextChanged += _ => FillPalette();
         column.AddChild(_paletteSearch);
 
         var categories = new HFlowContainer();
         var group = new ButtonGroup();
-        AddCategoryButton(categories, group, "Alle", null);
+        AddCategoryButton(categories, group, T("library.all"), null);
         foreach (CatalogCategory category in _main.Catalog.Categories)
         {
             if (_main.Catalog.Placeable(category.Id).Any())
             {
-                AddCategoryButton(categories, group, category.Name, category.Id);
+                AddCategoryButton(categories, group, _main.Catalog.CategoryDisplayName(category.Id), category.Id);
             }
         }
 
-        AddCategoryButton(categories, group, "Bouwblokken", BlocksCategory);
+        AddCategoryButton(categories, group, T("library.blocks"), BlocksCategory);
 
         column.AddChild(categories);
 
@@ -1158,10 +1483,10 @@ public partial class SceneEditor : CanvasLayer
     private void BuildPropertiesPanel()
     {
         VBoxContainer column = _shell.Right;
-        column.AddChild(Shell.Heading("Eigenschappen"));
+        column.AddChild(Shell.Heading(T("props.heading")));
         _noSelection = new Label
         {
-            Text = "Niets geselecteerd.\nKlik op een onderdeel in de scène of op een rij in de tag-tabel.",
+            Text = T("props.none"),
             Modulate = Shell.Muted,
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         };
@@ -1169,7 +1494,7 @@ public partial class SceneEditor : CanvasLayer
         BuildSaveBlockButton(column);
 
         _selectionBox = new VBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-        _itemName = new LineEdit { TooltipText = "Naam; de tags van het onderdeel heten hiernaar. Enter past toe." };
+        _itemName = new LineEdit { TooltipText = T("props.name.tooltip") };
         _itemName.TextSubmitted += text => RenameSelected(text);
         _selectionBox.AddChild(_itemName);
         _itemInfo = new Label { Modulate = Shell.Muted, AutowrapMode = TextServer.AutowrapMode.WordSmart };
@@ -1177,25 +1502,30 @@ public partial class SceneEditor : CanvasLayer
 
         var grid = new GridContainer { Columns = 2 };
         grid.AddThemeConstantOverride("h_separation", 12);
-        _itemX = AddNumber(grid, "X (m)", -7.0, 7.0, Scene.GridStep, value => MoveSelected((float)value, (float)_itemZ.Value));
-        _itemZ = AddNumber(grid, "Z (m)", -5.0, 5.0, Scene.GridStep, value => MoveSelected((float)_itemX.Value, (float)value));
-        _itemHeight = AddNumber(grid, "Hoogte (m)", 0.0, 5.0, 0.05, value => SetSelectedHeight((float)value));
-        _itemYaw = AddNumber(grid, "Draaiing (°)", 0.0, 345.0, 15.0, value => SetSelectedYaw((float)value));
+        // Plan 41: a field moves only its own axis, and shows the real place to the millimetre.
+        _itemX = AddNumber(grid, "X (m)", -7.0, 7.0, Placement.ValueStep, value => MoveSelectedX(value));
+        _itemZ = AddNumber(grid, "Z (m)", -5.0, 5.0, Placement.ValueStep, value => MoveSelectedZ(value));
+        _itemHeight = AddNumber(grid, T("props.height"), 0.0, 5.0, 0.05, value => SetSelectedHeight((float)value));
+        // Up to 360: an arrow up from 359 gives 360, which Placement.AlignYaw turns into 0.
+        _itemYaw = AddNumber(grid, T("props.yaw"), 0.0, 360.0, Placement.YawValueStep, value => SetSelectedYaw((float)value));
+        ApplyFieldSteps();
         _selectionBox.AddChild(grid);
 
         _paramBox = new VBoxContainer();
         _selectionBox.AddChild(_paramBox);
 
         var actionRow = new HBoxContainer();
-        actionRow.AddChild(Shell.MakeButton("Draai 90°", () => RotateSelected(), "R"));
-        actionRow.AddChild(Shell.MakeButton("Dupliceer", () => DuplicateSelected(), "Ctrl+D"));
-        actionRow.AddChild(Shell.MakeButton("Verwijder", DeleteSelected, "Delete"));
+        actionRow.AddChild(Shell.MakeButton(T("props.rotate"), () => RotateSelected(), "R"));
+        actionRow.AddChild(Shell.MakeButton(T("props.duplicate"), () => DuplicateSelected(), "Ctrl+D"));
+        actionRow.AddChild(Shell.MakeButton(T("common.delete"), DeleteSelected, "Delete"));
         _selectionBox.AddChild(actionRow);
 
         _selectionBox.AddChild(new HSeparator());
-        _selectionBox.AddChild(Shell.Heading("Aansluitingen"));
+        _selectionBox.AddChild(Shell.Heading(T("props.ports")));
         _itemTags = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         _selectionBox.AddChild(_itemTags);
+        _itemTagsBox = new VBoxContainer();
+        _selectionBox.AddChild(_itemTagsBox);
         column.AddChild(_selectionBox);
     }
 
@@ -1232,18 +1562,18 @@ public partial class SceneEditor : CanvasLayer
         }
 
         _paramBox.AddChild(new HSeparator());
-        _paramBox.AddChild(Shell.Heading("Instellingen"));
+        _paramBox.AddChild(Shell.Heading(T("props.settings")));
         var grid = new GridContainer { Columns = 2 };
         grid.AddThemeConstantOverride("h_separation", 12);
         if (asset.Behaviour == AssetBehaviours.Emitter)
         {
-            grid.AddChild(new Label { Text = "Item", TooltipText = "Wat deze emitter op de lijn zet", MouseFilter = Control.MouseFilterEnum.Stop });
+            grid.AddChild(new Label { Text = "Item", TooltipText = T("props.item.tooltip"), MouseFilter = Control.MouseFilterEnum.Stop });
             grid.AddChild(BuildItemChoice(item, asset));
         }
 
         if (asset.Behaviour == AssetBehaviours.Sign)
         {
-            grid.AddChild(new Label { Text = "Tekst", TooltipText = TextTooltip, MouseFilter = Control.MouseFilterEnum.Stop });
+            grid.AddChild(new Label { Text = T("props.text"), TooltipText = TextTooltip, MouseFilter = Control.MouseFilterEnum.Stop });
             grid.AddChild(BuildTextField(item));
         }
 
@@ -1256,9 +1586,9 @@ public partial class SceneEditor : CanvasLayer
             if (name == SignText.SizeParam && asset.Behaviour == AssetBehaviours.Sign)
             {
                 var sizes = new OptionButton { TooltipText = tooltip, CustomMinimumSize = new Vector2(120.0f, 0.0f) };
-                sizes.AddItem("Klein");
-                sizes.AddItem("Middel");
-                sizes.AddItem("Groot");
+                sizes.AddItem(T("props.size.small"));
+                sizes.AddItem(T("props.size.medium"));
+                sizes.AddItem(T("props.size.large"));
                 sizes.Select((int)SignText.SizeOf(value));
                 sizes.ItemSelected += index =>
                 {
@@ -1273,8 +1603,11 @@ public partial class SceneEditor : CanvasLayer
             {
                 var check = new CheckBox { ButtonPressed = value > 0.5, FocusMode = Control.FocusModeEnum.None, TooltipText = tooltip };
 
-                // A belt that always runs has no tags, so a second direction means nothing (plan 12).
-                check.Disabled = name == SceneTags.TwoWay && item.Param(SceneTags.AlwaysOn, asset, 0.0) > 0.5;
+                // A belt that always runs has no tags, so a second direction or a speed from the PLC means nothing (plans 12 and 40).
+                check.Disabled = name is SceneTags.TwoWay or SceneTags.SpeedFromPlc && item.Param(SceneTags.AlwaysOn, asset, 0.0) > 0.5;
+
+                // A crane in jog mode has no target (plan 44).
+                check.Disabled |= name == SceneTags.StackerTargetNumber && item.Param(SceneTags.StackerJog, asset, 0.0) > 0.5;
                 check.Toggled += on => SetSelectedParam(name, on ? 1.0 : 0.0);
                 grid.AddChild(check);
             }
@@ -1290,6 +1623,18 @@ public partial class SceneEditor : CanvasLayer
                     TooltipText = tooltip,
                 };
                 box.ValueChanged += changed => SetSelectedParam(name, changed);
+
+                // The ramp time only means something with a speed from the PLC (plan 40).
+                if (name == SceneTags.RobotLineSpeed)
+                {
+                    box.Editable = item.Param(SceneTags.RobotPointTarget, asset, 0.0) > 0.5;
+                }
+
+                if (name == SceneTags.RampTime)
+                {
+                    box.Editable = item.Param(SceneTags.SpeedFromPlc, asset, 0.0) > 0.5 && item.Param(SceneTags.AlwaysOn, asset, 0.0) < 0.5;
+                }
+
                 grid.AddChild(box);
             }
         }
@@ -1303,13 +1648,14 @@ public partial class SceneEditor : CanvasLayer
 
     private static (string Label, string Tooltip) RobotParamText(string name) => name switch
     {
-        "speed" => ("Snelheid (%)", "Percentage van de topsnelheid van de assen; 40 % is rustig genoeg om te volgen"),
-        "pedestal" => ("Sokkel (m)", "Hoogte van de sokkel onder de voet; 0 = op de vloer"),
+        "speed" => (T("param.robot.speed"), T("param.robot.speed.tip")),
+        "pedestal" => (T("param.pedestal"), T("param.pedestal.tip")),
+        "maxLoad" => (T("param.maxLoad"), T("param.maxLoad.tip")),
         _ => ParamText(name),
     };
 
-    private static readonly string TextTooltip =
-        $"Tekst op het bordje: hoogstens {SignText.MaxLength} tekens en {SignText.MaxLines} regels. Leeg toont de naam. Wordt toegepast als je het veld verlaat";
+    private static string TextTooltip =>
+        T("props.text.tooltip", SignText.MaxLength, SignText.MaxLines);
 
     /// <summary>The text of a sign: several lines, applied when the field loses focus (one step for undo).</summary>
     private TextEdit BuildTextField(SceneItem item)
@@ -1339,14 +1685,14 @@ public partial class SceneEditor : CanvasLayer
     private OptionButton BuildItemChoice(SceneItem item, CatalogAsset asset)
     {
         IReadOnlyList<CatalogAsset> items = EmitterItems.Choices(asset, _main.Catalog);
-        string standard = asset.Emits is { } own && _main.Catalog.Find(own) is { } ownAsset ? $"Standaard ({ownAsset.Name})" : "Standaard (twee dozen)";
+        string standard = asset.Emits is { } own && _main.Catalog.Find(own) is { } ownAsset ? T("props.item.standard", AssetCatalog.DisplayName(ownAsset)) : T("props.item.standard.boxes");
         EmitChoiceIds = new[] { string.Empty }.Concat(items.Select(choice => choice.Id)).ToArray();
 
-        var list = new OptionButton { CustomMinimumSize = new Vector2(160.0f, 0.0f), TooltipText = "Alleen items die door het portaal passen" };
+        var list = new OptionButton { CustomMinimumSize = new Vector2(160.0f, 0.0f), TooltipText = T("props.item.list.tooltip") };
         list.AddItem(standard);
         foreach (CatalogAsset choice in items)
         {
-            list.AddItem(choice.Name);
+            list.AddItem(AssetCatalog.DisplayName(choice));
         }
 
         int selected = item.Emits is null ? 0 : Array.IndexOf(EmitChoiceIds.ToArray(), item.Emits);
@@ -1363,36 +1709,44 @@ public partial class SceneEditor : CanvasLayer
 
     private static (string Label, string Tooltip) ParamText(string name) => name switch
     {
-        "speed" => ("Snelheid (m/s)", "Snelheid van de band, rollen of beweging"),
-        "rollSpeed" => ("Rollen (m/s)", "Snelheid van de rollen"),
-        "feedSpeed" => ("Aanvoer (m/s)", "Snelheid van de aanvoerbaan"),
-        "pushSpeed" => ("Duwer (m/s)", "Snelheid van de duwer"),
-        "tableSpeed" => ("Heftafel (m/s)", "Snelheid van de heftafel"),
-        "leafSpeed" => ("Laagplaat (m/s)", "Snelheid waarmee de laagplaat opent"),
-        "speedZ" => ("Z-as (m/s)", "Snelheid van de verticale as"),
-        "turnSpeed" => ("Draaien (°/s)", "Draaisnelheid"),
-        "swingSpeed" => ("Zwenken (°/s)", "Zwenksnelheid van de arm"),
-        "deckSpeed" => ("In/uitvoer (m/s)", "Snelheid van de invoer- en uitvoerbaan"),
-        "driveSpeed" => ("Rijden (m/s)", "Snelheid van de kraan langs de gang"),
-        "hoistSpeed" => ("Heffen (m/s)", "Snelheid van het hefplatform"),
-        "forkSpeed" => ("Vorken (m/s)", "Snelheid waarmee de vorken uitschuiven"),
-        "jog" => ("Jog-bediening", "Aan: de PLC stuurt links, rechts, omhoog en omlaag en stopt op de positiesensoren. Uit: de PLC geeft een doelvak en go"),
-        "size" => ("Grootte", "Grootte van de letters"),
-        "machineTime" => ("Bewerken (s)", "Hoe lang de machine met een onderdeel bezig is"),
-        "start" => ("Startstand", "Stand van de knop bij het openen en na een reset, 0-1000"),
-        "decimals" => ("Decimalen", "Aantal cijfers achter de komma: bij 2 toont 1234 als 12,34"),
-        "maxInflow" => ("Vuldebiet (m³/s)", "Toevoer met de vulklep helemaal open"),
-        "maxOutflow" => ("Afvoerdebiet (m³/s)", "Afvoer van een volle tank met de afvoerklep helemaal open; minder bij een lager niveau"),
-        "interval" => ("Interval (s)", "Tijd tussen twee items"),
-        "highRatio" => ("Aandeel hoog", "0 = alleen lage dozen, 1 = alleen hoge dozen"),
-        "seed" => ("Reeks", "Ander getal geeft een andere volgorde van lage en hoge dozen"),
-        "range" => ("Bereik (m)", "Hoe ver de sensor kijkt"),
-        "post" => ("Op paal", "Uit: zonder paal, bijvoorbeeld op een kast of bordes"),
-        "alwaysOn" => ("Altijd aan", "Loopt zonder PLC en krijgt dan geen tag"),
-        "twoWay" => ("Twee richtingen", "Krijgt een tweede tag '<naam> reverse' om achteruit te lopen. Beide aan: de band staat stil. Doet niets bij Altijd aan"),
-        "bistable" => ("Bistabiel ventiel", "Een spoel voor uit (de tag van de pusher) en een voor in ('<naam> retract'); het ventiel onthoudt de laatste stand"),
-        "pulseDistance" => ("Pulsafstand (m)", "Afstand waarover de band beweegt voor één volledige periode van A en B"),
-        "reverse" => ("Omlaag", "Aan: de band loopt omlaag in plaats van omhoog. Draai de band zo dat het hoge eind bij het begin ligt"),
+        "speed" => (T("param.speed"), T("param.speed.tip")),
+        "rollSpeed" => (T("param.rollSpeed"), T("param.rollSpeed.tip")),
+        "feedSpeed" => (T("param.feedSpeed"), T("param.feedSpeed.tip")),
+        "pushSpeed" => (T("param.pushSpeed"), T("param.pushSpeed.tip")),
+        "tableSpeed" => (T("param.tableSpeed"), T("param.tableSpeed.tip")),
+        "leafSpeed" => (T("param.leafSpeed"), T("param.leafSpeed.tip")),
+        "speedZ" => (T("param.speedZ"), T("param.speedZ.tip")),
+        "turnSpeed" => (T("param.turnSpeed"), T("param.turnSpeed.tip")),
+        "swingSpeed" => (T("param.swingSpeed"), T("param.swingSpeed.tip")),
+        "deckSpeed" => (T("param.deckSpeed"), T("param.deckSpeed.tip")),
+        "driveSpeed" => (T("param.driveSpeed"), T("param.driveSpeed.tip")),
+        "hoistSpeed" => (T("param.hoistSpeed"), T("param.hoistSpeed.tip")),
+        "forkSpeed" => (T("param.forkSpeed"), T("param.forkSpeed.tip")),
+        "jog" => (T("param.jog"), T("param.jog.tip")),
+        "targetNumber" => (T("param.targetNumber"), T("param.targetNumber.tip")),
+        "positionNumber" => (T("param.positionNumber"), T("param.positionNumber.tip")),
+        "pointTarget" => (T("param.pointTarget"), T("param.pointTarget.tip")),
+        "lineSpeed" => (T("param.lineSpeed"), T("param.lineSpeed.tip")),
+        "size" => (T("param.size"), T("param.size.tip")),
+        "machineTime" => (T("param.machineTime"), T("param.machineTime.tip")),
+        "start" => (T("param.start"), T("param.start.tip")),
+        "decimals" => (T("param.decimals"), T("param.decimals.tip")),
+        "maxInflow" => (T("param.maxInflow"), T("param.maxInflow.tip")),
+        "maxOutflow" => (T("param.maxOutflow"), T("param.maxOutflow.tip")),
+        "interval" => (T("param.interval"), T("param.interval.tip")),
+        "highRatio" => (T("param.highRatio"), T("param.highRatio.tip")),
+        "seed" => (T("param.seed"), T("param.seed.tip")),
+        "range" => (T("param.range"), T("param.range.tip")),
+        "post" => (T("param.post"), T("param.post.tip")),
+        "alwaysOn" => (T("param.alwaysOn"), T("param.alwaysOn.tip")),
+        "twoWay" => (T("param.twoWay"), T("param.twoWay.tip")),
+        "speedFromPlc" => (T("param.speedFromPlc"), T("param.speedFromPlc.tip")),
+        "rampTime" => (T("param.rampTime"), T("param.rampTime.tip")),
+        "bistable" => (T("param.bistable"), T("param.bistable.tip")),
+        "pulseDistance" => (T("param.pulseDistance"), T("param.pulseDistance.tip")),
+        "reverse" => (T("param.reverse"), T("param.reverse.tip")),
+        "side" => (T("param.side"), T("param.side.tip")),
+        "gap" => (T("param.gap"), T("param.gap.tip")),
         _ => (name, name),
     };
 
@@ -1401,7 +1755,7 @@ public partial class SceneEditor : CanvasLayer
         _fileDialog = new FileDialog
         {
             Access = FileDialog.AccessEnum.Filesystem,
-            Filters = new[] { $"*{FileExtension}, *{ScenePaths.LegacyExtension} ; FactorySim-scène" },
+            Filters = new[] { T("file.filter", FileExtension, ScenePaths.LegacyExtension) },
             Size = new Vector2I(820, 520),
         };
         _fileDialog.FileSelected += path =>
@@ -1415,13 +1769,13 @@ public partial class SceneEditor : CanvasLayer
 
     private void BuildFloorDialog()
     {
-        _floorDialog = new ConfirmationDialog { Title = "Vloer", OkButtonText = "Toepassen", CancelButtonText = "Annuleren", Size = new Vector2I(340, 150) };
+        _floorDialog = new ConfirmationDialog { Title = T("floor.title"), OkButtonText = T("common.apply"), CancelButtonText = T("common.cancel"), Size = new Vector2I(340, 150) };
         var grid = new GridContainer { Columns = 2 };
         grid.AddThemeConstantOverride("h_separation", 12);
-        grid.AddChild(new Label { Text = "Lengte (m, langs X)" });
+        grid.AddChild(new Label { Text = T("floor.length") });
         _floorLength = new SpinBox { MinValue = Scene.MinFloor, MaxValue = Scene.MaxFloor, Step = Scene.FloorStep, CustomMinimumSize = new Vector2(110.0f, 0.0f) };
         grid.AddChild(_floorLength);
-        grid.AddChild(new Label { Text = "Breedte (m, langs Z)" });
+        grid.AddChild(new Label { Text = T("floor.width") });
         _floorWidth = new SpinBox { MinValue = Scene.MinFloor, MaxValue = Scene.MaxFloor, Step = Scene.FloorStep, CustomMinimumSize = new Vector2(110.0f, 0.0f) };
         grid.AddChild(_floorWidth);
         _floorDialog.AddChild(grid);
@@ -1459,22 +1813,37 @@ public partial class SceneEditor : CanvasLayer
         }
 
         string? error = Rebuild();
-        ShowStatus($"Vloer: {_main.Scene.Floor.Length:0.#} × {_main.Scene.Floor.Width:0.#} m.");
+        ShowStatus(T("floor.status", _main.Scene.Floor.Length, _main.Scene.Floor.Width));
         return error;
+    }
+
+    private void BuildRenumberDialog()
+    {
+        _renumberDialog = new ConfirmationDialog
+        {
+            Title = T("scene.renumber.title"),
+            DialogText = T("scene.renumber.confirm"),
+            DialogAutowrap = true,
+            OkButtonText = T("common.apply"),
+            CancelButtonText = T("common.cancel"),
+            Size = new Vector2I(460, 170),
+        };
+        _renumberDialog.Confirmed += () => RenumberAddresses();
+        _main.AddChild(_renumberDialog);
     }
 
     private void BuildSimTagsDialog()
     {
         _simTagsDialog = new ConfirmationDialog
         {
-            Title = "Simulatie-tags", OkButtonText = "Toepassen", CancelButtonText = "Annuleren", Size = new Vector2I(420, 190),
+            Title = T("simtags.title"), OkButtonText = T("common.apply"), CancelButtonText = T("common.cancel"), Size = new Vector2I(420, 190),
         };
         var column = new VBoxContainer();
-        column.AddChild(new Label { Text = "Extra tags naar de PLC (standaard uit):", AutowrapMode = TextServer.AutowrapMode.WordSmart });
+        column.AddChild(new Label { Text = T("simtags.intro"), AutowrapMode = TextServer.AutowrapMode.WordSmart });
         (string Name, string Tip)[] options =
         {
-            (SceneTags.SimPaused, "Hoog zolang de simulatie gepauzeerd is"),
-            (SceneTags.SimReset, "Hoog gedurende 1 s (echte tijd) na elke reset"),
+            (SceneTags.SimPaused, T("simtags.paused.tip")),
+            (SceneTags.SimReset, T("simtags.reset.tip")),
         };
         foreach ((string name, string tip) in options)
         {
@@ -1525,8 +1894,8 @@ public partial class SceneEditor : CanvasLayer
 
         string? error = Rebuild();
         ShowStatus(_main.Scene.SimTags.Count == 0
-            ? "Simulatie-tags: uit."
-            : $"Simulatie-tags: {string.Join(", ", _main.Scene.SimTags)}.");
+            ? T("simtags.off")
+            : T("simtags.on", string.Join(", ", _main.Scene.SimTags)));
         return error;
     }
 
@@ -1537,9 +1906,9 @@ public partial class SceneEditor : CanvasLayer
         _fileDialog.FileMode = save ? FileDialog.FileModeEnum.SaveFile : FileDialog.FileModeEnum.OpenFile;
         _fileDialog.Title = (save, own) switch
         {
-            (true, _) => "Scène exporteren",
-            (false, true) => "Scène openen",
-            _ => "Scène importeren",
+            (true, _) => T("file.export.title"),
+            (false, true) => T("file.open.title"),
+            _ => T("file.import.title"),
         };
         _fileDialog.CurrentDir = own
             ? ProjectSettings.GlobalizePath(UserScenesFolder)
@@ -1567,10 +1936,10 @@ public partial class SceneEditor : CanvasLayer
         foreach (CatalogAsset asset in _main.Catalog.Search(_paletteSearch.Text, _categoryId))
         {
             Texture2D? icon = ResourceLoader.Exists("res://" + asset.Thumbnail) ? GD.Load<Texture2D>("res://" + asset.Thumbnail) : null;
-            int index = _palette.AddItem(asset.Name, icon);
+            int index = _palette.AddItem(AssetCatalog.DisplayName(asset), icon);
             _palette.SetItemTooltip(index, asset.IsFunctional
-                ? $"{asset.Name} — werkt in de simulatie"
-                : $"{asset.Name} — alleen visueel, geen gedrag");
+                ? T("library.works", AssetCatalog.DisplayName(asset))
+                : T("library.visual", AssetCatalog.DisplayName(asset)));
             if (!asset.IsFunctional)
             {
                 _palette.SetItemCustomFgColor(index, Shell.Muted);
@@ -1579,7 +1948,7 @@ public partial class SceneEditor : CanvasLayer
             _paletteAssets.Add(asset);
         }
 
-        _assetInfo.Text = _paletteAssets.Count == 0 ? "Geen onderdelen gevonden." : "Grijze namen zijn alleen visueel.";
+        _assetInfo.Text = _paletteAssets.Count == 0 ? T("library.none") : T("library.grey");
     }
 
     private void StartPlacing(CatalogAsset asset)
@@ -1593,9 +1962,9 @@ public partial class SceneEditor : CanvasLayer
         _ghost.Position = new Vector3(0.0f, (float)asset.OriginHeight, 0.0f);
         MakeTranslucent(_ghost);
         _main.AddChild(_ghost);
-        _assetInfo.Text = $"{asset.Name} · {asset.Size[0]:0.##} × {asset.Size[2]:0.##} × {asset.Size[1]:0.##} m"
-            + (asset.IsFunctional ? " · werkt in de simulatie" : " · alleen visueel, geen gedrag");
-        ShowStatus($"Klik op de vloer om '{asset.Name}' te plaatsen. R draait, Esc stopt.");
+        _assetInfo.Text = T("library.info", AssetCatalog.DisplayName(asset), asset.Size[0], asset.Size[2], asset.Size[1])
+            + (asset.IsFunctional ? T("library.info.works") : T("library.info.visual"));
+        ShowStatus(T("library.place", AssetCatalog.DisplayName(asset)));
     }
 
     private void CancelPlacing(bool keepPaletteChoice = false)
@@ -1644,15 +2013,15 @@ public partial class SceneEditor : CanvasLayer
         OverlapWarning = pairs.Count switch
         {
             0 => string.Empty,
-            1 => $"⚠ {pairs[0].First.Name} en {pairs[0].Second.Name} staan door elkaar",
-            _ => $"⚠ {pairs.Count} keer staan onderdelen door elkaar, o.a. {pairs[0].First.Name} en {pairs[0].Second.Name}",
+            1 => T("warn.overlap.one", pairs[0].First.Name, pairs[0].Second.Name),
+            _ => T("warn.overlap.many", pairs.Count, pairs[0].First.Name, pairs[0].Second.Name),
         };
         IReadOnlyList<SceneItem> unpaired = SensorPairing.Unpaired(_main.Scene, _main.Catalog);
         SensorWarning = unpaired.Count switch
         {
             0 => string.Empty,
-            1 => $"⚠ {unpaired[0].Name} ziet zijn reflector of zender niet",
-            _ => $"⚠ {unpaired.Count} sensoren zien hun reflector of zender niet, o.a. {unpaired[0].Name}",
+            1 => T("warn.sensor.one", unpaired[0].Name),
+            _ => T("warn.sensor.many", unpaired.Count, unpaired[0].Name),
         };
         string both = OverlapWarning.Length > 0 && SensorWarning.Length > 0 ? "   " : string.Empty;
         _shell.StatusWarning.Text = DesignMode ? OverlapWarning + both + SensorWarning : string.Empty;
@@ -1726,11 +2095,11 @@ public partial class SceneEditor : CanvasLayer
         {
             ParamFieldNames = Array.Empty<string>();
             EmitChoiceIds = Array.Empty<string>();
-            _noSelection.Text = $"{_selection.Count} onderdelen geselecteerd.\nSleep om ze samen te verplaatsen, R draait ze om hun midden, Ctrl+D dupliceert, Ctrl+C kopieert en Delete verwijdert.";
+            _noSelection.Text = T("props.multi", _selection.Count);
             return;
         }
 
-        _noSelection.Text = "Niets geselecteerd.\nKlik op een onderdeel in de scène of op een rij in de tag-tabel. Shift-klik of een kader met Shift kiest er meer.";
+        _noSelection.Text = T("props.none.shift");
         if (item is null || asset is null)
         {
             ParamFieldNames = Array.Empty<string>();
@@ -1750,17 +2119,82 @@ public partial class SceneEditor : CanvasLayer
         _itemHeight.Value = item.Y;
         _itemYaw.Value = item.Yaw;
         _updatingSelectionUi = false;
-        _itemInfo.Text = $"{asset.Name} · {asset.Size[0]:0.##} × {asset.Size[2]:0.##} × {asset.Size[1]:0.##} m";
+        _itemInfo.Text = T("library.info", AssetCatalog.DisplayName(asset), asset.Size[0], asset.Size[2], asset.Size[1]);
         FillParams(item, asset);
 
-        var names = SceneTags.TagsOf(item, asset).Select(tag => tag.Name).ToHashSet();
-        string[] lines = _main.TagMap.Entries.Where(entry => names.Contains(entry.Name))
-            .Select(entry => $"{entry.IecAddress}  {entry.Name}  ({IoList.ModbusText(entry)})").ToArray();
-        _itemTags.Text = !asset.IsFunctional ? "Alleen visueel: geen gedrag en geen tags."
-            : lines.Length == 0 ? "Werkt in de simulatie; geen eigen tags."
-            : string.Join("\n", lines);
+        FillPorts(item, asset);
 
         PlaceMarker(_highlight, item, asset);
+    }
+
+    /// <summary>
+    /// <i>Aansluitingen</i> (plan 43): per tag of the part its area and a field with the address, in the colour of an own address when
+    /// the user chose it, and a button ↺ that makes it automatic again. A field applies on Enter or when it loses the focus; the
+    /// epoch makes the field that was replaced by the new panel stand down.
+    /// </summary>
+    private void FillPorts(SceneItem item, CatalogAsset asset)
+    {
+        _portsEpoch++;
+        int epoch = _portsEpoch;
+        _portFields.Clear();
+        _portVariables.Clear();
+        foreach (Node child in _itemTagsBox.GetChildren())
+        {
+            _itemTagsBox.RemoveChild(child);
+            child.QueueFree();
+        }
+
+        var names = SceneTags.TagsOf(item, asset).Select(tag => tag.Name).ToHashSet();
+        TagMapEntry[] entries = _main.TagMap.Entries.Where(entry => names.Contains(entry.Name)).ToArray();
+        _itemTags.Visible = !asset.IsFunctional || entries.Length == 0;
+        _itemTags.Text = !asset.IsFunctional ? T("props.tags.visual") : T("props.tags.none");
+        foreach (TagMapEntry entry in entries)
+        {
+            string tag = entry.Name;
+            _itemTagsBox.AddChild(new Label { Text = $"{tag}  ({IoList.ModbusText(entry)})", Modulate = Shell.Muted });
+            _portFields.Add((tag, entry.IecAddress ?? string.Empty, entry.OwnAddress == true));
+            AddPortField(epoch, entry.IecAddress ?? string.Empty, entry.OwnAddress == true, T("io.address.tooltip"),
+                text => SetTagAddress(tag, text), () => ResetTagAddress(tag), T("props.ports.auto"));
+            _portVariables.Add((tag, entry.Variable ?? string.Empty, entry.OwnVariable == true));
+            AddPortField(epoch, entry.Variable ?? string.Empty, entry.OwnVariable == true, T("io.variable.tooltip"),
+                text => SetTagVariable(tag, text), () => ResetTagVariable(tag), T("props.ports.auto.name"));
+        }
+    }
+
+    /// <summary>One field with a button ↺ in <i>Aansluitingen</i>: Enter or leaving the field applies it, unless the panel was built again meanwhile.</summary>
+    private void AddPortField(int epoch, string shown, bool own, string tooltip, Action<string> apply, Action reset, string resetTooltip)
+    {
+        var row = new HBoxContainer();
+        var field = new LineEdit
+        {
+            Text = shown,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            TooltipText = own ? T("props.ports.own.tooltip") : tooltip,
+        };
+        if (own)
+        {
+            field.AddThemeColorOverride("font_color", Shell.Accent);
+        }
+
+        field.TextSubmitted += text =>
+        {
+            if (epoch == _portsEpoch)
+            {
+                apply(text);
+            }
+        };
+        field.FocusExited += () =>
+        {
+            if (epoch == _portsEpoch && field.Text.Trim() != shown)
+            {
+                apply(field.Text);
+            }
+        };
+        row.AddChild(field);
+        Button auto = Shell.MakeButton("↺", () => reset(), resetTooltip);
+        auto.Disabled = !own;
+        row.AddChild(auto);
+        _itemTagsBox.AddChild(row);
     }
 
     /// <summary>One yellow marker on the floor under every selected item when there are several.</summary>
@@ -1803,6 +2237,10 @@ public partial class SceneEditor : CanvasLayer
         {
             ShowStatus(error, isError: true);
         }
+        else if (_main.TagNotice.Length > 0)
+        {
+            ShowStatus(_main.TagNotice);
+        }
 
         UpdateSelectionUi();
         UpdateHistoryButtons();
@@ -1811,7 +2249,7 @@ public partial class SceneEditor : CanvasLayer
 
     private string? Report(string? error, string success)
     {
-        ShowStatus(error is null ? success : $"Mislukt: {error}", isError: error is not null);
+        ShowStatus(error is null ? success : T("common.failed", error), isError: error is not null);
         return error;
     }
 

@@ -247,6 +247,24 @@ public class EditorSupportTests
         Assert.NotEmpty(SceneOverlap.Find(scene, Catalog));
     }
 
+    [Theory]
+    [InlineData(0.05, false)]       // 5 cm apart: side by side
+    [InlineData(-0.05, false)]      // 5 cm through each other: within the tolerance for parts that meet
+    [InlineData(-0.25, true)]       // 25 cm through each other
+    public void Two_belts_at_30_degrees_side_by_side_overlap_by_their_turned_rectangles(double gap, bool overlaps)
+    {
+        CatalogAsset belt = Catalog.Get("belt_conveyor_2m");
+        double width = belt.BoundsMax[2] - belt.BoundsMin[2];
+        double yaw = 30.0 * Math.PI / 180.0;
+        double distance = width + gap;                                       // across the belts, perpendicular to their length
+        var scene = new Scene();
+        scene.Add(belt, 0, 0, 30);
+        // The across direction of a belt at yaw 30 is (sin, cos).
+        scene.Add(belt, distance * Math.Sin(yaw), distance * Math.Cos(yaw), 30, PlacementMode.Free);
+
+        Assert.Equal(overlaps, SceneOverlap.Find(scene, Catalog).Count == 1);
+    }
+
     // ---- parameters
 
     [Fact]

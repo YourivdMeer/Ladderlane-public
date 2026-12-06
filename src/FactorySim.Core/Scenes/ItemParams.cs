@@ -49,11 +49,19 @@ public static class ItemParams
                     fields.Add(new ParamField(SceneTags.TwoWay, 0.0, 1.0, 1.0, true, 0.0));
                 }
 
+                // The speed from the PLC and the time it takes to get there (plan 40): bends have them too.
+                fields.Add(new ParamField(SceneTags.SpeedFromPlc, 0.0, 1.0, 1.0, true, 0.0));
+                fields.Add(new ParamField(SceneTags.RampTime, 0.0, 10.0, 0.1, false, 0.0));
+
                 if (asset.Param("rise", 0.0) > 0.0)
                 {
                     fields.Add(new ParamField(SceneTags.Reverse, 0.0, 1.0, 1.0, true, 0.0));
                 }
 
+                break;
+            case AssetBehaviours.ArmSorter:
+                fields.Add(new ParamField(SceneTags.Side, 0.0, 1.0, 1.0, true, 0.0));
+                fields.Add(new ParamField(SceneTags.Gap, 0.05, 0.30, 0.01, false, SceneTags.DefaultGap));
                 break;
             case AssetBehaviours.Pusher:
                 fields.Add(new ParamField(SceneTags.Bistable, 0.0, 1.0, 1.0, true, 0.0));
@@ -73,9 +81,14 @@ public static class ItemParams
             case AssetBehaviours.Robot:
                 fields.Add(new ParamField("speed", RobotMotion.MinSpeedPercent, RobotMotion.MaxSpeedPercent, 5.0, false, asset.Param("speed", 40.0)));
                 fields.Add(new ParamField("pedestal", 0.0, 1.5, 0.05, false, asset.Param("pedestal", 0.75)));
+                fields.Add(new ParamField("maxLoad", 1.0, 50.0, 1.0, false, asset.Param("maxLoad", RobotController.DefaultMaxLoad)));
+                fields.Add(new ParamField(SceneTags.RobotPositionNumber, 0.0, 1.0, 1.0, true, 0.0));
+                fields.Add(new ParamField(SceneTags.RobotPointTarget, 0.0, 1.0, 1.0, true, 0.0));
+                fields.Add(new ParamField(SceneTags.RobotLineSpeed, 10.0, 1000.0, 10.0, false, 250.0));
                 break;
             case AssetBehaviours.StackerCrane:
                 fields.Add(new ParamField(SceneTags.StackerJog, 0.0, 1.0, 1.0, true, 0.0));
+                fields.Add(new ParamField(SceneTags.StackerTargetNumber, 0.0, 1.0, 1.0, true, 0.0));
                 break;
             case AssetBehaviours.PhotoEye:
             case AssetBehaviours.Retroreflective:

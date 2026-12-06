@@ -57,6 +57,10 @@ public partial class Main
         BottomCollapsed = _hud.BottomCollapsed,
         BottomTab = _hud.BottomTab,
         Window = CaptureWindow(_settings.Window),
+        PanelWindow = _hud.CapturePanelWindow() ?? _settings.PanelWindow,
+        PlcWindow = CapturePlcWindow() ?? _settings.PlcWindow,
+        Placement = _editor?.PlacementMode ?? _settings.Placement,
+        GridSize = _editor?.GridSize ?? _settings.GridSize,
     };
 
     /// <summary>
@@ -69,6 +73,8 @@ public partial class Main
         _hud.PlcFields = (settings.Host, settings.Port, settings.UnitId);
         _hud.BottomTab = settings.BottomTab;
         _hud.BottomCollapsed = settings.BottomCollapsed;
+        _editor?.SetPlacementMode(settings.Placement);     // plan 41; no message: the app starts in Simuleren
+        _editor?.SetGridSize(settings.GridSize);
         if (settings.Camera is { } camera && settings.CameraScene == CurrentScenePath)
         {
             Camera.Frame(new Vector3((float)camera.PivotX, (float)camera.PivotY, (float)camera.PivotZ), (float)camera.Distance);
@@ -77,6 +83,8 @@ public partial class Main
 
         if (includeWindow)
         {
+            _hud.RestorePanelWindow(settings.PanelWindow);
+            RestorePlcWindow(settings.PlcWindow);
             RestoreWindow(settings.Window);
         }
     }
@@ -96,12 +104,36 @@ public partial class Main
         _settingsPath = selfTest ? null : SettingsFile.DefaultPath;
         if (!selfTest)
         {
+            MigrateUserData();      // plan 86: before anything reads user://, and before the scenes migration below
             MigrateOwnScenes();
         }
 
         _settingsFileExisted = _settingsPath is not null && FileAccess.FileExists(_settingsPath);
         _settings = _settingsPath is null ? new AppSettings() : SettingsFile.Load(_settingsPath);
         _writtenSettings = _settings;
+    }
+
+    /// <summary>Plan 86: copies the user data of the old product name into the new user folder, once; the old folder stays.</summary>
+    private static void MigrateUserData()
+    {
+        string oldFolder = UserDataMigration.OldFolder(OS.GetDataDir());
+        try
+        {
+            UserDataCopy copy = UserDataMigration.Migrate(oldFolder, OS.GetUserDataDir());
+            if (copy.Copied > 0)
+            {
+                GD.Print($"Plan 86: {copy.Copied} bestand(en) uit {oldFolder} gekopieerd naar {OS.GetUserDataDir()}.");
+            }
+
+            if (copy.Failed.Count > 0)
+            {
+                GD.PushWarning($"Niet alles uit {oldFolder} is gekopieerd (volgende start opnieuw): {string.Join("; ", copy.Failed)}");
+            }
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException)
+        {
+            GD.PushWarning($"Kopiëren van de gebruikersmap {oldFolder} mislukt: {e.Message}");
+        }
     }
 
     /// <summary>Plan 22: copies the own scenes of before the rename into the scenes folder, once; the old folder stays.</summary>

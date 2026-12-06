@@ -14,6 +14,8 @@ py tools/fake_plc/fake_plc.py --mode sorter --port 5020
 | `--scan-ms` | 10 | Scan cycle in milliseconden |
 | `--size` | 64 | Aantal coils, discrete inputs, holding registers en input registers |
 
+De modus `sorter` werkt alleen met de adressen van de MVP-scène; `echo` werkt met elk adres onder `--size`. Kiest een scène adressen boven die grens, dan antwoordt de fake-PLC met *illegal data address*.
+
 Bij het opstarten print hij `READY port=… mode=… scan=…ms`; de integratietests lezen daar de poort uit.
 
 ## Indeling

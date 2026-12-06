@@ -41,7 +41,7 @@ public partial class Main : ISimControl
         }
         catch (SocketException e)
         {
-            string error = $"Test-API: poort {port} is niet beschikbaar ({e.SocketErrorCode}).";
+            string error = T("api.port.busy", port, e.SocketErrorCode);
             GD.PushWarning(error);
             return error;
         }

@@ -12,23 +12,19 @@ namespace FactorySim.Core.Scenes;
 /// </summary>
 public static class GvlExport
 {
-    private const string Prefix = "IO.";
-
     /// <param name="points">The I/O list of the scene, see <see cref="IoList.Build"/>.</param>
     /// <param name="sceneName">Name of the scene, for the comment at the top.</param>
     public static string ToSt(IEnumerable<IoPoint> points, string sceneName)
     {
-        IoPoint[] all = points.ToArray();
-        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var rows = new List<(IoPoint Point, string Variable, string Area)>();
-        foreach (IoPoint point in IoList.PlcInputs(all).Concat(IoList.PlcOutputs(all)))
+        foreach (IoVariable variable in IoVariables.Build(points))
         {
-            rows.Add((point, Unique(VariableOf(point), used), AreaName(point.Tag.Area)));
+            rows.Add((variable.Point, variable.Name, AreaName(variable.Point.Tag.Area)));
         }
 
         int width = rows.Count == 0 ? 0 : rows.Max(row => row.Variable.Length);
         var text = new StringBuilder();
-        text.Append("(* Global Variable List \"IO\" — gemaakt door FactorySim ").Append(AppInfo.Version).Append(" uit de scène \"")
+        text.Append("(* Global Variable List \"IO\" — gemaakt door ").Append(AppInfo.Name).Append(' ').Append(AppInfo.Version).Append(" uit de scène \"")
             .Append(sceneName.Replace("*)", "* )")).Append("\". Eigen tekst.\r\n");
         text.Append("   Plak dit in een GVL met de naam IO. Zonder AT-adressen: de koppeling loopt via de I/O mapping\r\n");
         text.Append("   van het Modbus TCP Slave Device (coils zijn ingangen van de PLC, discrete inputs zijn uitgangen). *)\r\n");
@@ -72,42 +68,4 @@ public static class GvlExport
         ModbusArea.HoldingRegister => "Holding Register",
         _ => "Input Register",
     };
-
-    /// <summary>The variable of a tag without the list name; made from the tag name when the tag has none.</summary>
-    private static string VariableOf(IoPoint point)
-    {
-        string? given = point.Tag.Variable;
-        if (!string.IsNullOrWhiteSpace(given))
-        {
-            return given.StartsWith(Prefix, StringComparison.Ordinal) ? given[Prefix.Length..] : given;
-        }
-
-        var name = new StringBuilder(point.Tag.Direction == TagDirection.Sensor ? "i" : "o");
-        bool upper = true;
-        foreach (char c in point.Tag.Name)
-        {
-            if (char.IsLetterOrDigit(c) && c < 128)
-            {
-                name.Append(upper ? char.ToUpperInvariant(c) : c);
-                upper = false;
-            }
-            else
-            {
-                upper = true;
-            }
-        }
-
-        return name.ToString();
-    }
-
-    private static string Unique(string name, HashSet<string> used)
-    {
-        string candidate = name;
-        for (int number = 2; !used.Add(candidate); number++)
-        {
-            candidate = name + number;
-        }
-
-        return candidate;
-    }
 }

@@ -16,7 +16,7 @@ public partial class SelfTest
         Godot.Button button = Main.Hud.TestPlcButton;
 
         string? error = Main.LoadSceneFile("res://scenes/assembly_line.fsscene.json");
-        bool off = error is null && button.Disabled && button.TooltipText.Contains("MVP-scène", System.StringComparison.Ordinal);
+        bool off = error is null && button.Disabled && button.TooltipText.Contains(T("testplc.fit.intro").Trim(), System.StringComparison.Ordinal);
         GD.Print($"SELFTEST ui test-PLC in assembly_line: disabled={button.Disabled} tooltip=\"{button.TooltipText}\"");
         SortersCheck("test-PLC button off with a reason in another scene", off);
 

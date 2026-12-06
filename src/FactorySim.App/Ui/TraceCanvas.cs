@@ -22,7 +22,7 @@ public partial class TraceCanvas : Control
     private const double MaxSpan = 600.0;
     private const float DragThreshold = 4.0f;
 
-    private static readonly CultureInfo Dutch = CultureInfo.GetCultureInfo("nl-NL");
+    private static CultureInfo Dutch => FactorySim.Core.Localization.Strings.Current.Culture;
     private static readonly Color LaneShade = new(1.0f, 1.0f, 1.0f, 0.035f);
     private static readonly Color GridColour = new(1.0f, 1.0f, 1.0f, 0.08f);
     private static readonly Color CursorA = new(0.36f, 0.62f, 0.98f);
@@ -80,7 +80,7 @@ public partial class TraceCanvas : Control
     {
         if (_cursorA is null && _cursorB is null)
         {
-            return "Klik: cursor A · Shift-klik: cursor B · wiel: zoom · slepen: schuiven · klik op een naam: baan aan/uit";
+            return T("trace.hint");
         }
 
         string text = string.Empty;

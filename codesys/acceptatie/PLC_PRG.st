@@ -1,4 +1,4 @@
-(* Acceptatieprogramma voor de MVP-scène van FactorySim — eigen werk.
+(* Acceptatieprogramma voor de MVP-scène van Ladderlane — eigen werk.
    Start/stop en sorteren op hoogte: hoge dozen gaan via de pusher naar de zijbaan,
    lage dozen rijden door. Dezelfde logica zit in tools/fake_plc/fake_plc.py (modus sorter).
 

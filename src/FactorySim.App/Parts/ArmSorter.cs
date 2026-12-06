@@ -41,6 +41,9 @@ public partial class ArmSorter : AnimatableBody3D
     /// <summary>Name of the model in the library; it must have an Arm part.</summary>
     public string ModelName { get; set; } = "pivot_arm_sorter";
 
+    /// <summary>Plan 49: true puts the sorter right of the belt: the arm swings to local -Z instead of +Z and the model is mirrored.</summary>
+    public bool Right { get; set; }
+
     /// <summary>True swings the arm across the belt, false swings it back.</summary>
     public bool Out
     {
@@ -66,6 +69,12 @@ public partial class ArmSorter : AnimatableBody3D
 
         // The arm rides along with this body; the post stays where it is.
         Node3D model = Models.Instantiate(ModelName);
+        if (Right)
+        {
+            // Mirrored across the length of the arm; the post is a separate top-level mesh (below) and is round.
+            model.Scale = new Vector3(1.0f, 1.0f, -1.0f);
+        }
+
         AddChild(model);
         foreach (Node child in model.FindChildren("*_Static", "MeshInstance3D", recursive: true, owned: false))
         {
@@ -78,7 +87,8 @@ public partial class ArmSorter : AnimatableBody3D
     public override void _PhysicsProcess(double delta)
     {
         _logic.Tick(delta);
-        Rotation = _restRotation - new Vector3(0.0f, (float)_logic.Position, 0.0f);
+        float swing = (float)_logic.Position;
+        Rotation = _restRotation - new Vector3(0.0f, Right ? -swing : swing, 0.0f);
         ConstantLinearVelocity = Out ? GlobalBasis.X.Normalized() * BeltSpeed : Vector3.Zero;
     }
 

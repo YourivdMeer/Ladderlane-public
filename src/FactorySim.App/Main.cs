@@ -4,6 +4,7 @@ using System.Linq;
 using FactorySim.App.Parts;
 using FactorySim.App.Ui;
 using FactorySim.Core;
+using FactorySim.Core.Iec;
 using FactorySim.Core.Scenes;
 using FactorySim.Core.Api;
 using FactorySim.Core.Plc;
@@ -39,7 +40,7 @@ public partial class Main : Node3D
     private Node3D _boxes = null!;
     private FloorPart _floor = null!;
     private Hud _hud = null!;
-    private ModbusTcpLink? _link;
+    private IPlcLink? _link;
     private SceneEditor _editor = null!;
     private OperatorControl? _held;
     private bool _ready;
@@ -121,6 +122,7 @@ public partial class Main : Node3D
 
         // Plan 15: --scene= goes first, then the scene of the last session, then the MVP scene.
         LoadSettings(selfTest);
+        LoadLanguages();
         string? sceneArgument = UserArgument("--scene=");
         string? startupNotice = null;
         bool fromSettings = false;
@@ -135,7 +137,7 @@ public partial class Main : Node3D
             }
             else
             {
-                startupNotice = $"De scène van de vorige keer kon niet worden geopend ({saved}: {savedError}); de standaardscène is geopend.";
+                startupNotice = T("startup.savedscene.failed", saved, savedError);
             }
         }
 
@@ -148,6 +150,7 @@ public partial class Main : Node3D
         }
 
         CurrentScenePath = scenePath;
+        startupNotice ??= PlcFileNotice.Length > 0 ? PlcFileNotice : null;      // plan 68: a program file that could not be read
 
         Shell = new Shell { Name = "Shell" };
         AddChild(Shell);
@@ -160,6 +163,7 @@ public partial class Main : Node3D
             DisconnectPlc = DisconnectPlc,
             StartTestPlc = StartTestPlc,
             IsTestPlc = () => _testPlc is not null,
+            OpenPlcProgram = () => OpenPlcWindow(),      // plan 70: the button and the row in the PLC window
             StartApi = StartApi,
             StopApi = StopApi,
             GetApi = () => _api,
@@ -169,6 +173,9 @@ public partial class Main : Node3D
             Stats = _stats,
             DrivenTags = () => _view.DrivenTags,
             AboutFolders = AboutFolders,
+            Languages = () => Languages,
+            ChosenLanguage = () => ChosenLanguage,
+            ChooseLanguage = ChooseLanguage,
         };
         _hud.SetTags(_tagMap, _tags, IoList.Build(_scene, _catalog, _tagMap.Entries));
         AddChild(_hud);
@@ -176,6 +183,8 @@ public partial class Main : Node3D
         var editor = new SceneEditor(this) { Name = "SceneEditor" };
         _editor = editor;
         AddChild(editor);
+        _hud.IoAddressEdited += (tag, text) => editor.SetTagAddress(tag, text);
+        _hud.IoVariableEdited += (tag, text) => editor.SetTagVariable(tag, text);
         _hud.PartClicked += itemId =>
         {
             editor.Select(itemId);
@@ -242,8 +251,24 @@ public partial class Main : Node3D
         bool ticked = _sim.SimTime != timeBefore;
 
         // 1. Sensors measured during the previous tick go to the store...
-        _tags.SetSensor(SceneTags.StartButton, StartOverride ?? _hud.StartPressed);
-        _tags.SetSensor(SceneTags.StopButton, StopOverride ?? _hud.StopPressed);
+        if (_scene.PanelFixed)      // plan 42: a scene can leave out the three fixed simulator tags
+        {
+            _tags.SetSensor(SceneTags.StartButton, StartOverride ?? _hud.StartPressed);
+            _tags.SetSensor(SceneTags.StopButton, StopOverride ?? _hud.StopPressed);
+        }
+
+        foreach (PanelSignal signal in _hud.PanelState.SensorValues())
+        {
+            if (signal.IsAnalog)
+            {
+                _tags.SetSensorNumber(signal.Name, signal.Number);
+            }
+            else
+            {
+                _tags.SetSensor(signal.Name, signal.Value);
+            }
+        }
+
         _tags.SetSensor(SceneTags.SimRunning, _sim.IsRunning);
         // Plan 14, only when the scene switches them on. The reset pulse runs on real time:
         // after a reset the simulation stands still, and delta scales with the time scale.
@@ -268,13 +293,16 @@ public partial class Main : Node3D
         }
 
         // 2. ...which publishes them to the PLC link and latches the PLC's latest outputs...
-        _tags.EndTick();
+        // Plan 59: with the built-in PLC the scan and the latch of its outputs happen inside this call (TickOrder).
+        TickOrder.EndTick(_tags, _link, ticked);
         if (ticked)
         {
             _recorder.Record(_sim.SimTime, _tags);
         }
 
         // 3. ...that the parts then act on during this tick.
+        // The bits first, then the numbers (plan 44): EndTick latched both under one lock, so a go and its number belong together.
+        // Keep this order and the single latch; a new target number must never meet an old go.
         foreach ((string tag, Action<bool> write) in _view.Actuators)
         {
             write(_tags.GetActuator(tag));
@@ -332,8 +360,7 @@ public partial class Main : Node3D
         Camera.FreeRect = Shell.FreeRect;
         (int inScene, int fallen) = CountBoxes();
         string removed = string.Join("   ", _view.Removers.Select(r => $"{r.Name}: {r.Remover.Count}"));
-        _hud.Info = $"Gespawnd: {_view.Emitters.Sum(e => e.EmittedCount)}   {removed}   "
-            + $"In scène: {inScene}   Gevallen: {fallen}   {Engine.GetFramesPerSecond():0} fps";
+        _hud.Info = T("status.info", _view.Emitters.Sum(e => e.EmittedCount), removed, inScene, fallen, Engine.GetFramesPerSecond());
         ShowConflicts();
     }
 
@@ -357,6 +384,11 @@ public partial class Main : Node3D
             {
                 GD.Print($"PLC-fout: {text} (t = {_sim.SimTime:0.000} s)");
             }
+        }
+
+        if (PlcSceneFault.Length > 0 && _link is null)
+        {
+            active.Add(PlcSceneFault);         // plan 65: the loaded program no longer fits the changed scene (not once another connection took over)
         }
 
         // The editor uses the same label for its warnings in design mode (and clears it when simulating), so
@@ -422,12 +454,12 @@ public partial class Main : Node3D
     {
         (string Text, string Tooltip, Action Action)[] buttons =
         {
-            ("Focus", "Selectie in beeld (F)", FocusSelection),
-            ("Alles", "Hele scène in beeld (Home)", FrameScene),
-            ("Boven", "Van bovenaf", () => Camera.SetView(0.0f, -89.0f)),
-            ("Voor", "Vooraanzicht", () => Camera.SetView(0.0f, -8.0f)),
-            ("Zij", "Zijaanzicht", () => Camera.SetView(-90.0f, -8.0f)),
-            ("Iso", "Schuin van boven", () => Camera.SetView(-35.0f, -32.0f)),
+            ("Focus", T("view.focus.tooltip"), FocusSelection),
+            (T("view.all"), T("view.all.tooltip"), FrameScene),
+            (T("view.top"), T("view.top.tooltip"), () => Camera.SetView(0.0f, -89.0f)),
+            (T("view.front"), T("view.front.tooltip"), () => Camera.SetView(0.0f, -8.0f)),
+            (T("view.side"), T("view.side.tooltip"), () => Camera.SetView(-90.0f, -8.0f)),
+            ("Iso", T("view.iso.tooltip"), () => Camera.SetView(-35.0f, -32.0f)),
         };
         foreach ((string text, string tooltip, Action action) in buttons)
         {
@@ -514,17 +546,48 @@ public partial class Main : Node3D
     {
         if (!FileAccess.FileExists(path))
         {
-            return "het bestand bestaat niet";
+            return T("scene.file.missing");
         }
 
         try
         {
-            return ApplyScene(Scene.FromJson(FileAccess.GetFileAsString(path)));
+            string? error = ApplyScene(Scene.FromJson(FileAccess.GetFileAsString(path)));
+            if (error is null)
+            {
+                LoadPlcProject(path);       // plan 68: the program next to the scene, or an empty PLC_PRG
+            }
+
+            return error;
         }
         catch (SceneException e)
         {
             return e.Message;
         }
+    }
+
+    /// <summary>
+    /// What the last <see cref="ApplyScene"/> had to change on its own (plan 43): own addresses that could not stay and variable
+    /// names that were replaced. Empty when nothing. The editor puts it in the status line.
+    /// </summary>
+    public string TagNotice { get; private set; } = string.Empty;
+
+    private string TagAssignmentText(TagAssignment assigned)
+    {
+        static string Names(IReadOnlyList<string> names) =>
+            names.Count <= 3 ? string.Join(", ", names) : string.Join(", ", names.Take(3)) + $" (+{names.Count - 3})";
+
+        var lines = new List<string>();
+        if (assigned.AddressesLost.Count > 0)
+        {
+            lines.Add(T("io.address.demoted", Names(assigned.AddressesLost)));
+        }
+
+        if (assigned.VariablesChanged.Count > 0)
+        {
+            lines.Add(T("io.variable.changed", Names(assigned.VariablesChanged)));
+        }
+
+        return string.Join(" ", lines);
     }
 
     /// <summary>
@@ -536,14 +599,22 @@ public partial class Main : Node3D
         IReadOnlyList<TagMapEntry> entries;
         try
         {
-            entries = SceneTags.Build(scene, _catalog);
+            TagAssignment assigned = SceneTags.BuildWithNotes(scene, _catalog);
+            entries = assigned.Entries;
+            TagNotice = TagAssignmentText(assigned);
         }
         catch (SceneException e)
         {
             return e.Message;
         }
 
-        DisconnectPlc();
+        // Plan 65: our own program stays and is bound again below; every other connection is dropped, as before.
+        bool keepPlc = _plcSession.Link is not null && ReferenceEquals(_link, _plcSession.Link);
+        if (!keepPlc)
+        {
+            DisconnectPlc();
+        }
+
         if (_ready)
         {
             _sim.Reset();
@@ -566,6 +637,13 @@ public partial class Main : Node3D
         _recorder.Clear();
         ResetStats();
         _hud?.SetTags(_tagMap, _tags, IoList.Build(scene, _catalog, entries));
+        _hud?.SetFixedPanel(scene.PanelFixed);
+        _hud?.SetPanel(scene.Panel);
+        if (keepPlc)
+        {
+            RebindPlc();
+        }
+
         SceneChanged?.Invoke();
         return null;
     }
@@ -576,13 +654,10 @@ public partial class Main : Node3D
         try
         {
             string target = path.StartsWith("user://", StringComparison.Ordinal) ? ProjectSettings.GlobalizePath(path) : path;
-            string? folder = System.IO.Path.GetDirectoryName(target);
-            if (!string.IsNullOrEmpty(folder))
-            {
-                System.IO.Directory.CreateDirectory(folder);
-            }
 
-            System.IO.File.WriteAllText(target, _scene.ToJson());
+            // Plan 68: the program goes next to the scene (a scene without a program gets no file); the scene file is the same either way.
+            LastSaveWroteProgram = PlcProjectFile.SaveWithScene(target, _scene.ToJson(), _plcProject);
+            _plcProject.MarkSaved();
             return null;
         }
         catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or NotSupportedException)
@@ -605,6 +680,21 @@ public partial class Main : Node3D
         _link = new ModbusTcpLink(_tags, _tagMap, options);
         _linkOptions = options;
         _link.Start();
+    }
+
+    /// <summary>
+    /// Starts the built-in PLC in lockstep with the simulation (plan 59); replaces any existing link. The program must have been
+    /// bound on the I/O variables of the current scene. It has no port and no thread: <see cref="TickOrder"/> scans it per tick.
+    /// There is no menu entry or API call for this yet; the programming window brings one in C2.
+    /// </summary>
+    public void ConnectEmbeddedPlc(PlcProgram program)
+    {
+        DisconnectPlc();
+        IReadOnlyList<IoVariable> variables = IoVariables.Build(IoList.Build(_scene, _catalog, _tagMap.Entries));
+        var link = new EmbeddedPlcLink(program, new IoProcessImage(_tags, variables, program.Slots));
+        _link = link;
+        _linkOptions = null;
+        link.Start();
     }
 
     /// <summary>Drops the link, and stops the built-in test PLC when it runs (plan 29).</summary>
@@ -777,7 +867,9 @@ public partial class Main : Node3D
         }
 
         _hud.ClearForces();
+        _hud.ResetPanel();
         _tags.ResetValues();
+        (_link as ILockstepPlcLink)?.ColdStart();      // plan 59: a reset is a cold start; the PLC stays in RUN
         _recorder.Clear();
         _view.Reset();
         ResetStats();
@@ -799,6 +891,7 @@ public partial class Main : Node3D
             Editor = editor,
             PlcPort = SelfTest.ParsePlcPort(args),
             UseTestPlc = SelfTest.ParseTestPlc(args),
+            StPlcPath = SelfTest.ParseStPlc(args),
             ScreenshotAtSeconds = SelfTest.ParseScreenshotTime(args),
         });
     }

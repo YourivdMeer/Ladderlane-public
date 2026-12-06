@@ -2,7 +2,7 @@
 
 _Gegenereerd uit `assets/library/catalog.json`. Niet met de hand bewerken: pas de generator aan en bouw opnieuw (zie [ASSETS.md](ASSETS.md))._
 
-**102 assets**: 76 werken in de simulatie, 1 is alleen visueel, 20 zijn items, 5 zijn interne hulponderdelen.
+**104 assets**: 78 werken in de simulatie, 1 is alleen visueel, 20 zijn items, 5 zijn interne hulponderdelen.
 
 Alle modellen zijn eigen ontwerpen uit eigen code.
 
@@ -45,7 +45,7 @@ Alle modellen zijn eigen ontwerpen uit eigen code.
 | `belt_conveyor_2m` | Bandtransporteur 2 m | Conveyor (tag: aan/uit) | 2 × 1,05 × 0,82 | 1412 |
 | `belt_conveyor_4m` | Bandtransporteur 4 m | Conveyor (tag: aan/uit) | 4 × 1,05 × 0,82 | 1632 |
 | `belt_conveyor_6m` | Bandtransporteur 6 m | Conveyor (tag: aan/uit) | 6 × 1,05 × 0,82 | 1852 |
-| `belt_conveyor_curved` | Bochtband 90° | Bocht (tag: aan/uit) | 1,46 × 1,46 × 0,8 | 432 |
+| `belt_conveyor_curved` | Bochtband 90° | Bocht (tag: aan/uit) | 1,46 × 1,46 × 0,8 | 724 |
 | `belt_conveyor_inclined` | Hellende band | Conveyor (tag: aan/uit; helling 14°, omhoog of omlaag) | 4,01 × 1,05 × 1,81 | 1632 |
 | `belt_conveyor_gate` | Bandtransporteur met doorgang | Conveyor (tag: aan/uit) | 2,07 × 1,05 × 1,25 | 1536 |
 | `conveyor_scale` | Weegband | Conveyor (tag: aan/uit; gewicht als analoge tag) | 1 × 0,93 × 1,33 | 772 |
@@ -67,7 +67,7 @@ Alle modellen zijn eigen ontwerpen uit eigen code.
 | `roller_conveyor_2m` | Rollenbaan 2 m | Conveyor (tag: aan/uit) | 1,95 × 1,55 × 0,52 | 1820 |
 | `roller_conveyor_4m` | Rollenbaan 4 m | Conveyor (tag: aan/uit) | 3,95 × 1,55 × 0,52 | 3064 |
 | `roller_conveyor_6m` | Rollenbaan 6 m | Conveyor (tag: aan/uit) | 5,95 × 1,55 × 0,52 | 4308 |
-| `roller_conveyor_curved` | Rollenbocht 90° | Bocht (tag: aan/uit) | 2,21 × 2,21 × 0,5 | 432 |
+| `roller_conveyor_curved` | Rollenbocht 90° | Bocht (tag: aan/uit) | 2,20 × 2,20 × 0,5 | 3076 |
 | `loading_conveyor` | Laadbaan | Conveyor (tag: aan/uit) | 1,96 × 1,55 × 0,68 | 1864 |
 | `roller_stop` | Rollenstop | Stop (tag: omhoog/omlaag) | 0,14 × 1,4 × 0,23 | 304 |
 | `free_roller` | Vrijlopende rollenbaan | Passief (rollen zonder aandrijving) | 0,92 × 1,44 × 0,5 | 1064 |
@@ -120,6 +120,8 @@ Alle modellen zijn eigen ontwerpen uit eigen code.
 | Asset-id | Naam | In de simulatie | Maat (l × b × h, m) | Driehoeken |
 |---|---|---|---|---:|
 | `robot_6axis` | Robotarm 6 assen | Robotarm (tags: pos 1/2/4/8, go, grip; sensoren busy, at pos, item, error) | 0,5 × 0,34 × 1,42 | 3148 |
+| `robot_6axis_large` | Robotarm 6 assen groot | Robotarm, bereik 1,39 m, max. last 12 kg (zelfde tags) | 1,07 × 1,75 × 0,66 | 4336 |
+| `robot_6axis_xl` | Robotarm 6 assen extra groot | Robotarm, bereik 1,99 m, max. last 25 kg (zelfde tags) | 1,5 × 2,04 × 0,9 | 4336 |
 | `machining_center` | Bewerkingscentrum | Bewerkingscentrum (tags: start, lid; sensoren: busy, entry, exit) | 3,16 × 2,56 × 2,43 | 2656 |
 | `elevator` | Lift | Lift (tags: rollen, reverse, up; sensoren at bottom, at top) | 2 × 1,9 × 4,33 | 1156 |
 | `pick_and_place` | Pick & place (3 assen) | Pick & place (tags: X, Y, Z, grab; sensoren moving X/Y/Z, item) | 2,76 × 1,96 × 2,3 | 1096 |
