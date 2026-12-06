@@ -5,7 +5,7 @@ Alleen wat je als gebruiker merkt. Je versie staat in de titelbalk en in het ven
 Ladderlane heette eerder FactorySim. Je scenes en instellingen van een eerdere versie komen bij de eerste start
 vanzelf mee; de oude map blijft staan. De zip en de exe hebben de nieuwe naam.
 
-0.1.0-beta.1 (2026-11-24)
+0.1.0-beta.1 (2026-12-06)
   - Eerste versie voor testers.
   - De app is in het Nederlands en het Engels: kies de taal in het menu "Help ▾" → "Taal" (geldt na een
     herstart). De eerste keer kiest Ladderlane de taal van Windows. De categorieën in de library hebben
