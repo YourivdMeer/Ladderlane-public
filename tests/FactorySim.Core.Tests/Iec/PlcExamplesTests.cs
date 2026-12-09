@@ -1,11 +1,15 @@
 using FactorySim.Core.Iec;
+using FactorySim.Core.Localization;
 using FactorySim.Core.Plc;
 using FactorySim.Core.Scenes;
 using Xunit;
 
 namespace FactorySim.Core.Tests.Iec;
 
-/// <summary>Plan 69: which example programs (<c>plc/voorbeelden/*.st</c>) fit a scene: all the <c>IO.</c> names they use must exist in it.</summary>
+/// <summary>
+/// Plan 69: which example programs (<c>plc/voorbeelden/&lt;language&gt;/*.st</c>) fit a scene: all the <c>IO.</c> names they use must exist in it.
+/// The menu shows the folder of the UI language, or else that of English.
+/// </summary>
 public class PlcExamplesTests
 {
     private static readonly AssetCatalog Catalog =
@@ -29,6 +33,68 @@ public class PlcExamplesTests
         return Path.Combine(directory!.FullName, "src", "FactorySim.App", "plc", "voorbeelden");
     }
 
+    private const string DutchSorter = "nl/sorteren.st";
+
+    private const string EnglishSorter = "en/sorting.st";
+
+    private static string Example(string relative) => Path.Combine(ExamplesFolder(), relative);
+
+    private static IReadOnlyList<string> LanguageCodes() =>
+        LanguageFile.LoadFolder(Path.Combine(AppContext.BaseDirectory, "lang")).Select(language => language.Code).ToList();
+
+    [Theory]
+    [InlineData("nl", "nl")]
+    [InlineData("en", "en")]
+    [InlineData("de", "en")]                // a language without examples gets the English ones
+    [InlineData("", "en")]
+    public void The_examples_are_those_of_the_active_language_or_else_English(string active, string expected)
+    {
+        Assert.Equal(expected, PlcExamples.LanguageOf(new[] { "en", "nl" }, active));
+    }
+
+    [Fact]
+    public void Without_English_examples_the_first_language_is_taken_and_without_any_there_is_none()
+    {
+        Assert.Equal("fr", PlcExamples.LanguageOf(new[] { "nl", "fr" }, "de"));
+        Assert.Null(PlcExamples.LanguageOf(Array.Empty<string>(), "nl"));
+    }
+
+    [Fact]
+    public void The_examples_lie_in_one_folder_per_language_of_the_app_and_none_lies_loose()
+    {
+        string[] folders = Directory.GetDirectories(ExamplesFolder()).Select(Path.GetFileName).ToArray()!;
+
+        Assert.Empty(Directory.GetFiles(ExamplesFolder(), "*.st"));        // a loose file would not be in the menu of any language
+        Assert.Contains("en", folders);
+        Assert.Contains("nl", folders);
+        Assert.Empty(folders.Except(LanguageCodes()));
+    }
+
+    [Fact]
+    public void Every_language_has_as_many_examples_as_English()
+    {
+        int english = Directory.GetFiles(Example("en"), "*.st").Length;
+        foreach (string folder in Directory.GetDirectories(ExamplesFolder()))
+        {
+            Assert.True(Directory.GetFiles(folder, "*.st").Length == english, $"{Path.GetFileName(folder)} has not the {english} examples of en");
+        }
+    }
+
+    [Fact]
+    public void The_English_sorter_is_the_Dutch_one_with_other_comments_and_another_name()
+    {
+        static List<(TokenKind Kind, string Text)> Code(string text) =>
+            StLexer.Lex(text).Tokens.Where((_, index) => index != 1).Select(token => (token.Kind, token.Text)).ToList();
+
+        string dutch = File.ReadAllText(Example(DutchSorter));
+        string english = File.ReadAllText(Example(EnglishSorter));
+
+        Assert.Equal("Sorteren", PlcExamples.TitleOf("sorteren.st", dutch));
+        Assert.Equal("Sorting", PlcExamples.TitleOf("sorting.st", english));
+        Assert.Equal(Code(dutch), Code(english));
+        Assert.NotEqual(dutch, english);
+    }
+
     [Fact]
     public void The_names_are_the_IO_names_of_the_code_once_each_without_those_in_comments_and_strings()
     {
@@ -48,7 +114,7 @@ public class PlcExamplesTests
     [Fact]
     public void The_sorter_fits_the_MVP_scene_and_nothing_is_missing()
     {
-        string text = File.ReadAllText(Path.Combine(ExamplesFolder(), "sorteren.st"));
+        string text = File.ReadAllText(Example(DutchSorter));
 
         Assert.True(PlcExamples.Fits(text, VariablesOf(Mvp())));
         Assert.Empty(PlcExamples.Missing(text, VariablesOf(Mvp())));
@@ -57,7 +123,7 @@ public class PlcExamplesTests
     [Fact]
     public void An_example_does_not_fit_when_one_name_is_missing_or_when_the_scene_has_no_I_O()
     {
-        string text = File.ReadAllText(Path.Combine(ExamplesFolder(), "sorteren.st"));
+        string text = File.ReadAllText(Example(DutchSorter));
         Scene scene = Mvp();
         scene.Remove("eye-low");                                                              // the photo-eye in front of the pusher
 
@@ -84,7 +150,7 @@ public class PlcExamplesTests
     [Fact]
     public void The_title_is_the_name_of_the_program_or_else_the_name_of_the_file()
     {
-        Assert.Equal("Sorteren", PlcExamples.TitleOf("sorteren.st", File.ReadAllText(Path.Combine(ExamplesFolder(), "sorteren.st"))));
+        Assert.Equal("Sorteren", PlcExamples.TitleOf("sorteren.st", File.ReadAllText(Example(DutchSorter))));
         Assert.Equal("Start-stop", PlcExamples.TitleOf("start-stop.st", "VAR\nEND_VAR\nx := 1;"));
         Assert.Equal("Zonder naam", PlcExamples.TitleOf("zonder naam.ST", string.Empty));
     }
@@ -92,7 +158,7 @@ public class PlcExamplesTests
     [Fact]
     public void Every_example_in_the_app_is_a_program_that_the_import_accepts_and_that_fits_the_MVP_scene_without_a_message()
     {
-        string[] files = Directory.GetFiles(ExamplesFolder(), "*.st");
+        string[] files = Directory.GetFiles(ExamplesFolder(), "*.st", SearchOption.AllDirectories);
         Assert.NotEmpty(files);
         IReadOnlyList<ExternalSymbol> symbols = IoVariables.ToSymbols(VariablesOf(Mvp()), new List<IecDiagnostic>());
         foreach (string file in files)

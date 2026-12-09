@@ -87,7 +87,7 @@ public partial class SelfTest
         PlcWinCheck("MVP scene opened for the examples", Editor.LoadFrom("res://scenes/mvp_sorting.fsscene.json") is null);
         PlcWorkbench bench = Main.OpenPlcWindow().Workbench;
         PouView view = bench.ViewOf(Main.PlcProject.Main)!;
-        StFileContent sorter = StFile.Import(Godot.FileAccess.GetFileAsString(Main.PlcExamplesFolder + "/sorteren.st"));      // line ends as the editors keep them
+        StFileContent sorter = StFile.Import(Godot.FileAccess.GetFileAsString(Main.PlcExamplesFolder + "/nl/sorteren.st"));      // line ends as the editors keep them
         (_pwStSorterDeclaration, _pwStSorterBody) = (sorter.Declaration, sorter.Body);
 
         // The menu: opening it builds the list of the examples that fit this scene.
@@ -97,7 +97,7 @@ public partial class SelfTest
             && !bench.ExamplesMenu.IsItemDisabled(0));
         PlcWinCheck("every file of the examples folder that fits is in the list",
             Main.PlcFittingExamples().Select(example => example.Title).SequenceEqual(bench.ExampleTitles)
-            && Godot.FileAccess.FileExists(Main.PlcExamplesFolder + "/sorteren.st"));
+            && Godot.FileAccess.FileExists(Main.PlcExamplesFolder + "/nl/sorteren.st"));
 
         // An empty PLC_PRG takes the example without a question: it compiles, and it is what the example file says.
         PlcWinCheck("the new PLC_PRG is empty", !StFile.HasCode(view.Declaration.Text, view.Body.Text));

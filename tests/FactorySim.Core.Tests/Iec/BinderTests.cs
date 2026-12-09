@@ -299,13 +299,11 @@ public class BinderTests
     // ---- not supported ----
 
     [Theory]
-    [InlineData("VAR a : ARRAY[0..3] OF INT; END_VAR", "a := 1;", IecCodes.NotYetSupported)]
-    [InlineData("VAR s : STRUCT x : INT; END_STRUCT; END_VAR", "s := 1;", IecCodes.NotYetSupported)]
+    [InlineData("VAR a : ARRAY[0..3] OF ARRAY[0..1] OF INT; END_VAR", "a[0] := 1;", IecCodes.NotPlanned)]
+    [InlineData("VAR s : STRUCT x : INT; END_STRUCT; END_VAR", "s := 1;", IecCodes.InlineTypeDeclaration)]
     [InlineData("VAR p : POINTER TO INT; END_VAR", "p := 1;", IecCodes.NotPlanned)]
     [InlineData("VAR p : REFERENCE TO INT; END_VAR", "p := 1;", IecCodes.NotPlanned)]
-    [InlineData("VAR_IN_OUT n : INT; END_VAR", "n := 1;", IecCodes.NotYetSupported)]
-    [InlineData("VAR_TEMP n : INT; END_VAR", "n := 1;", IecCodes.NotYetSupported)]
-    [InlineData("VAR_EXTERNAL n : INT; END_VAR", "n := 1;", IecCodes.NotYetSupported)]
+    [InlineData("VAR_EXTERNAL CONSTANT n : INT; END_VAR", "", IecCodes.NotYetSupported)]
     [InlineData("VAR s : STRING; END_VAR", "s := 1;", IecCodes.NotPlanned)]
     [InlineData("VAR s : WSTRING; END_VAR", "s := 1;", IecCodes.NotPlanned)]
     [InlineData("VAR n : LINT; END_VAR", "n := 1;", IecCodes.NotPlanned)]
@@ -316,7 +314,7 @@ public class BinderTests
     [InlineData("VAR n : DT; END_VAR", "n := 1;", IecCodes.NotPlanned)]
     [InlineData("VAR n : INT; p : INT; END_VAR", "p := ADR(n);", IecCodes.NotPlanned)]
     [InlineData("VAR n : INT; p : INT; END_VAR", "p := SIZEOF(n);", IecCodes.NotPlanned)]
-    [InlineData("VAR w : WORD; b : BOOL; END_VAR", "b := w.3;", IecCodes.NotYetSupported)]
+    [InlineData("VAR a : ARRAY[0..3] OF STRING; END_VAR", "a[0] := 1;", IecCodes.NotPlanned)]
     [InlineData("VAR n : INT; p : INT; END_VAR", "p := n^;", IecCodes.NotPlanned)]
     [InlineData("VAR n : INT; END_VAR", "n := 1; CONTINUE;", IecCodes.NotYetSupported)]
     public void Each_construct_that_is_not_supported_has_its_own_message_with_a_place(string declarations, string body, string code)
@@ -332,9 +330,6 @@ public class BinderTests
     }
 
     [Theory]
-    [InlineData("FUNCTION F : INT\nVAR_INPUT a : INT; END_VAR\nF := a;\nEND_FUNCTION", IecCodes.NotYetSupported)]
-    [InlineData("FUNCTION_BLOCK FB\nVAR x : INT; END_VAR\nx := 1;\nEND_FUNCTION_BLOCK", IecCodes.NotYetSupported)]
-    [InlineData("TYPE E : (a, b); END_TYPE", IecCodes.NotYetSupported)]
     [InlineData("METHOD M : INT\nM := 1;\nEND_METHOD", IecCodes.NotPlanned)]
     [InlineData("INTERFACE I\nEND_INTERFACE", IecCodes.NotPlanned)]
     public void A_unit_the_built_in_PLC_skips_is_reported_with_its_place(string source, string code)
@@ -346,12 +341,25 @@ public class BinderTests
     }
 
     [Fact]
-    public void A_standard_function_block_says_that_it_comes_later()
+    public void A_standard_function_block_binds_like_a_block_of_the_project()
     {
+        // Plan 79: TON is built in, so it no longer says that it comes in a later version.
         BindResult result = Bind("VAR tonPush : TON; bPush : BOOL; END_VAR", "tonPush(IN := IO.iStart, PT := T#3s); bPush := tonPush.Q;", Io);
-        Assert.Equal(new[] { IecCodes.StandardBlockLater }, Codes(result));
-        Assert.Equal("TON", result.Diagnostics[0].Args[0]);
-        Assert.Contains("latere versie", result.Diagnostics[0].Text);
+        Assert.Empty(result.Diagnostics);
+        BoundProgram program = Assert.Single(result.Programs);
+        Assert.Contains(program.Slots, s => s.FullName == "tonPush.Q");
+    }
+
+    [Theory]
+    [InlineData("RTC")]
+    [InlineData("SEMA")]
+    public void A_standard_function_block_the_built_in_PLC_does_not_have_still_says_so(string name)
+    {
+        BindResult result = Bind("VAR x : " + name + "; END_VAR", "x();", Io);
+        IecDiagnostic message = Assert.Single(result.Diagnostics);
+        Assert.Equal(IecCodes.StandardBlockLater, message.Code);
+        Assert.Equal(name, message.Args[0]);
+        Assert.Contains("niet gepland", message.Text);
     }
 
     [Fact]

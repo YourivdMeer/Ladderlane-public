@@ -116,12 +116,69 @@ public static class StWatch
         }
     }
 
+    /// <summary>The name of the variable behind an access whose indices are all written as numbers (<c>a[2]</c>, <c>m[1,3].x</c>, <c>w</c> for <c>w.3</c>); null when an index is worked out while the program runs.</summary>
+    private static string? FixedName(AccessExpression access)
+    {
+        var text = new System.Text.StringBuilder();
+        foreach (NameSegment segment in access.Segments)
+        {
+            if (text.Length > 0)
+            {
+                text.Append('.');
+            }
+
+            text.Append(segment.Name);
+            if (segment.Indices is null)
+            {
+                continue;
+            }
+
+            var numbers = new List<string>();
+            foreach (Expression index in segment.Indices)
+            {
+                string? number = index switch
+                {
+                    LiteralExpression { Token.Kind: TokenKind.Integer } literal => literal.Token.IntegerValue.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    UnaryExpression { Operator: "-", Operand: LiteralExpression { Token.Kind: TokenKind.Integer } negative } => "-" + negative.Token.IntegerValue.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    _ => null,
+                };
+                if (number is null)
+                {
+                    return null;
+                }
+
+                numbers.Add(number);
+            }
+
+            text.Append('[').Append(string.Join(',', numbers)).Append(']');
+        }
+
+        return text.ToString();
+    }
+
     private static void Walk(Expression expression, List<(int Line, int Column, string Name)> found)
     {
         switch (expression)
         {
             case NameExpression name:
                 found.Add((name.Origin.Line, name.Origin.Column, name.FullName));
+                break;
+            case AccessExpression access:
+                // plan 78: an element with fixed indices has a variable of its own (a[2], p[1].x); a bit is read from its variable; an index that is worked out
+                // while the program runs has no variable to show, but the names inside the index are looked at
+                if (FixedName(access) is { } element)
+                {
+                    found.Add((access.Origin.Line, access.Origin.Column, element));
+                }
+
+                foreach (NameSegment segment in access.Segments)
+                {
+                    foreach (Expression index in segment.Indices ?? (IReadOnlyList<Expression>)Array.Empty<Expression>())
+                    {
+                        Walk(index, found);
+                    }
+                }
+
                 break;
             case UnaryExpression unary:
                 Walk(unary.Operand, found);

@@ -144,6 +144,38 @@ Speelt als de projectmap alsnog onder OneDrive komt te staan.
 - **Daarom**: `Main.ApplyTimeScale` zet beide, en boven ×1 ook `MaxPhysicsStepsPerFrame` op 8 × schaal (bij 60 fps zijn er 8 per frame nodig voor ×4).
 - **Met een venster op een onbeheerde pc** (geplande run, 's nachts) haalde Godot maar 1–5 fps, ook bij ×1 en zonder tijdschaal (`sort:3` met venster: 19 s simulatie in 149 s). Dan haalt de engine hoogstens 8–32 stappen per frame en loopt de simulatie achter op elke schaal. De zelftest `timescale` beoordeelt de timing daarom alleen bij gemiddeld ≥ 60 fps. Met een venster op een wakker scherm is hij nog niet gedraaid.
 
+### Nakijken: hoe snel, en geeft sneller hetzelfde? — *Gemeten 2026-12-07*
+- **Vraag** (plan 84, B0): hoe lang duurt één run zonder venster bij ×1, ×4 en sneller, en welke instelling geeft dezelfde uitslag als ×1?
+- **Opstelling**: de app vanuit de Godot-console op de projectmap (dezelfde commandoregel als de exe, de ontwikkelbouw), `--headless`, de MVP-scène met de testopdracht en de zes testprogramma's (`testdata/grade/`). Gemeten op een pc die ook ander werk deed, dus de tijden zijn een orde van grootte, geen belofte. Elke run is `<godot-console> --headless --path src/FactorySim.App [--fixed-fps 120] -- --grade --submissions=<map> --report=<rapport.csv> --grade-trace [--grade-speed=<n>]`; `--grade-trace` (alleen voor deze meting) drukt per run een vingerafdruk af van tick, tellers en de plaats van elke doos op elke zesde tick.
+- **Eén programma, één run van 120 s simulatietijd** (`goed`, een scenario):
+
+  | Instelling | Echte tijd | Keer zo snel als echt | Rapport en vingerafdruk |
+  |------------|-----------:|----------------------:|-------------------------|
+  | `--grade-speed=1` | 121,1 s | 1,0 | de maatstaf |
+  | `--grade-speed=4` | 31,4 s | 4,0 | gelijk aan ×1 |
+  | `--grade-speed=16` | 8,5 s | 15,9 | gelijk aan ×1 |
+  | `--grade-speed=32` | 4,9 s | 31,1 | gelijk aan ×1 |
+  | `--fixed-fps 120` (snelheid toen ×1) | 8,3 s | 19,6 | gelijk aan ×1 |
+
+- **De zes testprogramma's, acht runs van 40 s (320 s simulatietijd)**:
+
+  | Instelling | Echte tijd | Keer zo snel als echt | Rapport en vingerafdruk |
+  |------------|-----------:|----------------------:|-------------------------|
+  | `--grade-speed=1` | 321,1 s | 1,0 | de maatstaf |
+  | `--grade-speed=16` | 21,1 s | 15,9 | gelijk aan ×1 |
+  | `--grade-speed=32` | 11,1 s | 31,6 | gelijk aan ×1 |
+  | `--grade-speed=64` | 10,6 s | 33,2 | gelijk aan ×1 |
+  | `--grade-speed=100` | 10,8 s | 32,6 | gelijk aan ×1 |
+  | `--fixed-fps 120` (snelheid toen ×1) | 13,7 s | 24,9 | gelijk aan ×1 |
+
+- **Opnieuw gemeten op een rustige pc** (na de merge, geen ander werk): de zes testprogramma's bij ×1 in 320,1 s en bij ×32 in 10,1 s (31,7 keer echt); het rapport is byte voor byte gelijk en de acht vingerafdrukken ook.
+- **Gekozen**: standaard **×32**. Boven ongeveer ×32 wint het niets meer (×64 en ×100 halen 33,2 en 32,6 keer echt): de physics en de scan van 120 ticks per seconde zijn dan de grens, niet de instelling. Een map van 30 programma's (40 runs, 1600 s simulatietijd) duurde met de standaard 52,5 s. `--fixed-fps 120` (de engine rekent zo snel hij kan; 20 à 25 keer echt) is trager dan ×32 en geen vaste snelheid; daarom is het niet de standaard.
+- **Waarom sneller hetzelfde geeft**: elke tick is bij elke snelheid 1/120 s simulatietijd (`PhysicsTicksPerSecond` = 120 × snelheid, zie *Tijdschaal* hierboven), de PLC doet één scan per tick en de dozen komen uit een seed. Er is geen echte-tijdbron in de uitslag. Twee uitzonderingen rekenen wel met echte tijd: de waakhond van de ingebouwde PLC (50 ms per scan) en de tag *Sim reset* van de simulatie-tags, die na een reset 1 s echte tijd hoog blijft (bij ×32 dus 32 s simulatietijd). Het tweede merkt alleen een scène waarin die simulatie-tags aan staan en een programma dat *Sim reset* leest; de testopdracht heeft ze niet. Zie [PLC.md](PLC.md), *Nakijken zonder venster*.
+- **Een waarschuwing van Jolt** (`Jolt Physics job system exceeded the maximum number of jobs`) kwam bij sommige runs in het log (×16, ×100 en `--fixed-fps 120`; bij de herhaling op de rustige pc ook één keer bij ×32); de uitslag verandert er niet van (de vingerafdruk is gelijk).
+- **De uitvoer van de release-exe**: `Ladderlane.exe` is een venster-programma (geen console). `start /wait` in een `.bat` wacht er niet op en een omleiding `> bestand` vangt niets op. `Nakijken.bat` start de exe daarom via PowerShell (`Start-Process -Wait -PassThru -RedirectStandardOutput …`), wat wel wacht, de uitvoer opvangt en de exitcode doorgeeft. De uitvoer is UTF-8; de `.bat` zet de codetabel (`chcp 65001`) alleen terwijl die uitvoer op het scherm komt en zet hem daarna terug, omdat een `set /p` in dezelfde codetabel in sommige consoles niets teruggeeft.
+- **Het logbestand van de engine** (`logs\godot.log` in de gebruikersmap) wordt bij elke start van de app geschreven, ook bij het nakijken; dat is het enige dat een nakijkrun in de gebruikersmap verandert.
+- **Niet gemeten**: een andere pc of videokaart (headless gebruikt er geen), een map met veel meer dan 30 programma's, en het openen van het CSV-bestand in Excel (Nederlandse en Engelse Windows). Het lijstscheidingsteken `;` en de UTF-8-BOM zijn gekozen omdat Excel in een Nederlandse Windows het zo verwacht; dat is niet nagelopen met Excel zelf.
+
 ## Blender en assets
 
 ### Na een Blender-rebuild staan er .glb-bestanden en een catalogus in `git status` die je niet bedoelde — *Bevestigd 2026-11-19*
@@ -296,6 +328,14 @@ Wil je geen `git checkout --` gebruiken, zet de onbedoelde modellen dan weg met 
 **Oorzaak**: de collider van een item is een doos rond de origin, met de maat uit de catalogus. Het model van het deksel was niet rond zijn origin gebouwd (de knop stak alleen naar boven uit), dus model en collider lagen verschoven.
 
 **Oplossing**: beide modellen zijn in de generator gecentreerd. De unit test `Items_are_centred_on_their_origin_like_their_collider` controleert dit voor elk item in de catalogus. Bouw een nieuw item altijd symmetrisch rond de origin.
+
+### De bewaking van de test-PLC ging één scan later in fout dan `TON` — *Opgelost 2026-12-07*
+
+**Symptoom**: een test die de ingebouwde test-PLC (`SorterProgram`) en het acceptatieprogramma `codesys/acceptatie/PLC_PRG.st` naast elkaar laat scannen, vond rond scan 364 een verschil: de band van de test-PLC stond één scan later stil.
+
+**Oorzaak**: de test-PLC vergeleek de verstreken tijd als kommagetal met `> 3,0 s`. De timer `TON` van de ingebouwde PLC rekent in hele milliseconden en is om zodra `ET ≥ PT`. Bij een scan van 1/120 s valt 3,000 s precies op een tick, dus `>` wachtte één scan langer.
+
+**Oplossing**: de test-PLC rekent nu ook in hele milliseconden en gaat in fout bij `≥ 3000 ms`, zoals `TON`. De fake-PLC in Python is niet veranderd: die draait op de klok van de pc, waar één scan verschil niet te zien is.
 
 ## Test-API
 
@@ -575,3 +615,15 @@ Gemeten met de zelftest `plcwin`, zonder scherm en met een scherm. Voor wie het 
 - **Oorzaak**: zonder eigen map is `user://` gelijk aan `%APPDATA%\Godot\app_userdata\<config/name>\`. Een andere naam levert dan stil een lege map op en alles lijkt weg.
 - **Oplossing**: `application/config/use_custom_user_dir=true` met `custom_user_dir_name="Ladderlane"`. Nagegaan met Godot 4.7.2 .NET: `user://` is dan precies `%APPDATA%\Ladderlane\` (zonder `Godot\app_userdata`) en `OS.GetDataDir()` geeft `%APPDATA%`. De naam van de map hangt daarna niet meer van `config/name` af. De zelftest `ui` controleert de map.
 - Een proces met een andere omgevingsvariabele `APPDATA` krijgt ook een andere `user://`. Zo test je zonder aan echte gegevens te komen.
+
+## Opdrachten (plan 83)
+
+### Een opdrachtbestand wordt geweigerd met "het veld … kent deze versie niet" — *Verwacht*
+- **Symptoom**: bij het laden staat er een melding als *Het veld ‘goals[0].kind’ kent deze versie niet. Controleer de spelling.*
+- **Oorzaak**: een veld dat de versie niet kent wordt met opzet geweigerd. Een typfout als `kind` voor `kinds` (of `max` bij een doel dat alleen `min` heeft) zou anders stilletjes een makkelijker doel geven: zonder `kinds` telt elke soort.
+- **Oplossing**: verbeter de naam van het veld. Welke velden bij welk `type` horen staat in `SCENES.md`, *Het opdrachtbestand*. Opmerkingen (`//`) en een komma achter het laatste item mogen wel.
+
+### Een `never`-doel faalt, terwijl de tags niet tegelijk aan leken — *Verwacht*
+- **Symptoom**: het doel zegt dat twee tags tegelijk aan stonden, voor het eerst na een paar seconden.
+- **Oorzaak**: de tags worden bekeken in elke tick van de simulatie, zoals de onderdelen ze krijgen: na de scan van de PLC. Schrijft een programma in één scan eerst de ene en daarna de andere tag aan, dan telt alleen de stand aan het eind van de scan. Staan er drie of meer tags in het doel, dan mag hooguit één van hen tegelijk aan zijn, niet alleen "niet allemaal".
+- **Oplossing**: zet de tag van de ene richting uit vóór je de andere aanzet, in dezelfde scan, en kijk in het tabblad *Trace* in welke tick beide aan stonden.

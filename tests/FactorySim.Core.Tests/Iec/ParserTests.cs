@@ -557,8 +557,6 @@ public class ParserTests
     [Theory]
     [InlineData("p : POINTER TO INT;", "POINTER TO")]
     [InlineData("p : REFERENCE TO INT;", "REFERENCE TO")]
-    [InlineData("a : ARRAY[0..9] OF INT;", "ARRAY")]
-    [InlineData("a : ARRAY[0..9] OF INT := [1, 2, 3];", "ARRAY")]
     [InlineData("s : STRUCT x : INT; y : INT; END_STRUCT;", "STRUCT")]
     [InlineData("e : (red, green, blue);", "enumeration")]
     public void An_unsupported_type_keeps_the_variable_and_its_name(string declaration, string construct)
@@ -595,17 +593,22 @@ public class ParserTests
     }
 
     [Fact]
-    public void A_pointer_array_index_and_bit_access_are_unsupported_expressions_on_both_sides()
+    public void A_pointer_is_an_unsupported_expression_and_an_index_and_a_bit_are_an_access()
     {
         IReadOnlyList<Statement> body = Body("pTeller^ := pTeller^ + 1;\nnGrootte := SIZEOF(wTeller);\noRunLamp := wTeller.0;\na[2] := b[i];");
         var first = Assert.IsType<AssignmentStatement>(body[0]);
         Assert.Equal("^", Assert.IsType<UnsupportedExpression>(first.Target).Construct);
         Assert.Equal(1, first.Target.Origin.Line);
         Assert.Equal("SIZEOF", Assert.IsType<CallExpression>(Assert.IsType<AssignmentStatement>(body[1]).Value).Target.FullName);
-        Assert.Equal("bit access", Assert.IsType<UnsupportedExpression>(Assert.IsType<AssignmentStatement>(body[2]).Value).Construct);
+        var bit = Assert.IsType<AccessExpression>(Assert.IsType<AssignmentStatement>(body[2]).Value);
+        Assert.Equal(0, bit.Bit);
+        Assert.Equal("wTeller", Assert.Single(bit.Segments).Name);
         var indexed = Assert.IsType<AssignmentStatement>(body[3]);
-        Assert.Equal("[]", Assert.IsType<UnsupportedExpression>(indexed.Target).Construct);
-        Assert.Equal("[]", Assert.IsType<UnsupportedExpression>(indexed.Value).Construct);
+        var target = Assert.IsType<AccessExpression>(indexed.Target);
+        Assert.Null(target.Bit);
+        Assert.Equal("a", Assert.Single(target.Segments).Name);
+        Assert.Single(Assert.Single(target.Segments).Indices!);
+        Assert.Equal("b", Assert.Single(Assert.IsType<AccessExpression>(indexed.Value).Segments).Name);
     }
 
     [Fact]
@@ -616,9 +619,8 @@ public class ParserTests
     }
 
     [Theory]
-    [InlineData("FUNCTION_BLOCK FB_X\nVAR a : INT; END_VAR\na := 1;\nEND_FUNCTION_BLOCK", "FUNCTION_BLOCK", "FB_X")]
-    [InlineData("FUNCTION F : INT\nVAR_INPUT x : INT; END_VAR\nF := x;\nEND_FUNCTION", "FUNCTION", "F")]
-    [InlineData("TYPE T_X :\nSTRUCT a : INT; END_STRUCT\nEND_TYPE", "TYPE", "T_X")]
+    [InlineData("METHOD M : INT\nM := 1;\nEND_METHOD", "METHOD", "M")]
+    [InlineData("INTERFACE I\nEND_INTERFACE", "INTERFACE", "I")]
     public void A_unit_that_is_not_supported_is_skipped_up_to_its_end(string source, string construct, string name)
     {
         StParseResult<StUnit> result = StParser.ParseUnit(source + "\nPROGRAM P\nVAR x : INT; END_VAR\nx := 1;\nEND_PROGRAM");

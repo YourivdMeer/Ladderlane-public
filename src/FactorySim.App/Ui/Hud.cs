@@ -719,8 +719,8 @@ public partial class Hud : Node
         _shell.ToolbarRight.AddChild(_plcButton);
         FixWidth(_plcButton, T("plc.disconnected"), T("plc.connected"), T("plc.testplc.state"), T("plc.noconnection"), T("plc.embedded.state"));
 
-        // Plan 70: one icon next to the PLC button; the text is the tooltip. Where the toolbar is full (1280 px) it sits next to the
-        // button that detaches the panel, in the corner of the 3D view.
+        // Plan 70: one icon with the tooltip PLC-programma. The toolbar has no room for it at 1280 px (Dutch texts), so it sits in the
+        // corner of the 3D view, next to the button that detaches the panel (design decision 8, the fallback).
         PlcProgramButton = Shell.MakeButton(ProgramIcon, () => OpenPlcProgram(), T("plc.program.tooltip"));
         PlcProgramButton.Name = "PlcProgramButton";
         _shell.ViewButtons.AddChild(PlcProgramButton);

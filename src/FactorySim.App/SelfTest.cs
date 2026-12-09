@@ -39,8 +39,10 @@ namespace FactorySim.App;
 ///   --selftest=sorterangle  the row of the wheel sorter at 30°, 60°, 75° and 45° on a 1.4 m deck: boxes cross the edge at the exit and run within 5 cm of its belt (plan 72)
 ///   --selftest=bodyorder   the row of the 45° wheel sorter five times, each after another history of the scene (plan 71)
 ///   --selftest=plcwin      programming window of the built-in PLC (plan 61): open, close, place, settings, key leak, embedded or native
+///   --selftest=plcfb       standard blocks in the built-in PLC (plan 79): the acceptance program at ×1 and ×4, the 3 s watchdog on simulation time, 2 s of real time in pause, release and reset
 ///   --selftest=operator    operator panel (plan 42): fixed tags off and on, elements in rows, operating, moving, undo, save, reset
 ///   --selftest=blocks      building blocks (plan 18): save a station as a block, place it twice, sort 10 boxes with the example
+///   --selftest=grade       grading without a window (plan 84): the real command line --grade as separate processes on six programs, the report 3x the same, the user folder untouched
 ///   --selftest=api         test API (plan 21): tools/api/run_test.py drives the app against the fake PLC (--plc-port=5020)
 ///   --selftest=ui          window layout, tag table, I/O list, library, properties, undo, copy, overlap, welcome, crash report
 ///   --screenshot=path.png  save a frame after a few seconds (needs a window)
@@ -265,7 +267,13 @@ public partial class SelfTest : Node
             return;
         }
 
-        if (_mode is "stats" or "bidir" or "speed" or "freeplace" or "decor" or "snap" or "bodyorder" or "sorterangle" or "blocks" or "api" or "operator" or "plcwin")
+        if (_mode == "plcfb")
+        {
+            StartPlcFb();     // plan 79: the acceptance program in the built-in PLC, then a row of phases
+            return;
+        }
+
+        if (_mode is "stats" or "bidir" or "speed" or "freeplace" or "decor" or "snap" or "bodyorder" or "sorterangle" or "blocks" or "api" or "operator" or "plcwin" or "grade")
         {
             return;     // builds its line in design mode, from _Process
         }
@@ -341,6 +349,16 @@ public partial class SelfTest : Node
             {
                 _elapsed += delta;
                 RunTracePhysics();
+            }
+
+            return;
+        }
+
+        if (_mode == "plcfb")
+        {
+            if (!_reported && Main.Sim.IsRunning)
+            {
+                RunPlcFbPhysics();
             }
 
             return;
@@ -436,7 +454,7 @@ public partial class SelfTest : Node
             return;
         }
 
-        if (_mode is "api" or "plcwin")
+        if (_mode is "api" or "plcwin" or "grade")
         {
             return;     // the PLC behind the API plays the line; the script drives the app (plcwin: its own phases report)
         }
@@ -608,6 +626,11 @@ public partial class SelfTest : Node
             RunTraceFrame();
         }
 
+        if (_mode == "plcfb" && !_reported)
+        {
+            RunPlcFbFrame();
+        }
+
         if (_mode == "stats" && !_reported)
         {
             RunStatsFrame();
@@ -661,6 +684,11 @@ public partial class SelfTest : Node
         if (_mode == "plcwin" && !_reported)
         {
             RunPlcWinFrame();
+        }
+
+        if (_mode == "grade" && !_reported)
+        {
+            RunGradeFrame();
         }
 
         if (_mode == "api" && !_reported)
@@ -3742,6 +3770,17 @@ public partial class SelfTest : Node
         Main.Tags.ApplyActuators(values);
     }
 
+    /// <summary>True when the figures of <paramref name="name"/> hold the same low, high and other counts as the remover part itself.</summary>
+    private bool StatsKindsMatch(string name, Remover remover)
+    {
+        FactorySim.Core.RemoverStats? figures = Main.Stats.Remover(name);
+        bool match = figures is not null
+            && figures.Low == remover.LowCount && figures.High == remover.HighCount && figures.Other == remover.OtherCount;
+        GD.Print($"SELFTEST stats per kind {name}: figures low={figures?.Low} high={figures?.High} other={figures?.Other}, "
+            + $"part low={remover.LowCount} high={remover.HighCount} other={remover.OtherCount} -> {(match ? "ok" : "FAILED")}");
+        return match;
+    }
+
     private void Report()
     {
         _reported = true;
@@ -3798,6 +3837,10 @@ public partial class SelfTest : Node
         GD.Print($"SELFTEST stats: emitted={Main.Stats.EmittedCount} removed={Main.Stats.RemovedCount} fallen={Main.Stats.FallenCount} "
             + $"{Main.Stats.PerMinute:0.0}/min -> {(statsMatch ? "ok" : "FAILED")}");
         pass &= statsMatch;
+
+        // Plan 83: the same per kind (low, high, other), because the grader of an assignment counts on it.
+        bool kindsMatch = StatsKindsMatch("End remover", EndRemover) & StatsKindsMatch("Lane remover", LaneRemover);
+        pass &= kindsMatch;
         GD.Print($"SELFTEST elapsed={_elapsed:0.0}s emitted={Emitter.EmittedCount} removed={removed}");
         GD.Print($"SELFTEST end: low={EndRemover.LowCount} high={EndRemover.HighCount}   "
             + $"lane: low={LaneRemover.LowCount} high={LaneRemover.HighCount}");

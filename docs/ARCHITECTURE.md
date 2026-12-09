@@ -53,6 +53,8 @@ flowchart TB
 | `ModbusTcpLink` | Core | Route A: Modbus TCP-client op een eigen thread |
 | `ILockstepPlcLink`, `EmbeddedPlcLink`, `TickOrder` | Core | Route C: de ingebouwde PLC als link zonder thread en zonder poort; de simulatie scant hem één keer per tick (zie *Route C*). Route B (de V2.3-runtime) hergebruikt dezelfde koppeling |
 | `TestApiServer`, `ApiRouter`, `MainThreadQueue` | Core | Lokale test-API (taak 21): HTTP op `127.0.0.1` via een eigen `TcpListener`-thread, token per start. De derde koppeling naast Modbus en (later) OPC UA, maar geen `IPlcLink`: hij bestuurt de app (`ISimControl`, geïmplementeerd door `Main`) in plaats van tags uit te wisselen. Tags lezen gaat rechtstreeks via `TagStore.Snapshot`; opdrachten die de scène raken via `MainThreadQueue`, die `Main._Process` elk frame leegt (time-out 5 s). Zie SECURITY.md |
+| `ProductionStats`, `ItemClass` | Core | Productiecijfers van een run: per remover het aantal items per soort (laag, hoog, overig; één indeling, `ItemClasses.Of`, ook voor de tellers van de `Remover`), gevallen items, aan-tijd per actuator |
+| `Assignments` (`AssignmentFile`, `NeverWatch`, `Grader`) | Core | Een opdracht naast de scène (`.fsassignment.json`) en de beoordelaar: ze rekenen met de cijfers van een run (`RunOutcome`) en geven per doel geslaagd, mislukt of nog bezig, met een reden. Zonder Godot en zonder eigen simulatie; wie een run doet levert de cijfers en, per tick, wat er van de `never`-tags is gezien |
 | Fake-PLC | `tools/fake_plc` | Python Modbus-server met dezelfde I/O-indeling, voor integratietests |
 | Ingebouwde test-PLC | `FactorySim.Core.Plc.TestPlc` | Dezelfde server in C# (plan 29), in de app gestart met de knop *Ingebouwde test-PLC*; eigen threads, alleen `127.0.0.1`, vrije poort |
 

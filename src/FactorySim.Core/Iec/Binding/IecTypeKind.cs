@@ -24,4 +24,16 @@ public enum IecTypeKind
 
     /// <summary>The type of a number with a fraction written without a type (<c>1.5</c>).</summary>
     LiteralReal,
+
+    /// <summary>The type of an instance of a function block (plan 76): the name of the block. An instance has no value of its own; its members do.</summary>
+    FunctionBlock,
+
+    /// <summary>Plan 77: an enumeration. A whole number at run time (a 16-bit signed one), with names for its values; it has no arithmetic and only <c>=</c> and <c>&lt;&gt;</c> are allowed between two of the same type.</summary>
+    Enum,
+
+    /// <summary>Plan 77: a structure. Like an instance of a function block it is a place without a value of its own, with a slot for every field behind it.</summary>
+    Struct,
+
+    /// <summary>Plan 78: an array. A place without a value of its own, with a slot for every element behind it (row by row).</summary>
+    Array,
 }

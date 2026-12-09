@@ -8,6 +8,7 @@ internal sealed partial class PouBinder
     {
         LiteralExpression literal => BindLiteral(literal),
         NameExpression name => BindName(name),
+        AccessExpression access => BindAccess(access),
         UnaryExpression unary => BindUnary(unary),
         BinaryExpression binary => BindBinary(binary),
         CallExpression call => BindCall(call),
@@ -93,19 +94,53 @@ internal sealed partial class PouBinder
 
     private BoundExpression BindName(NameExpression name)
     {
-        VariableSlot? slot = ResolveSlot(name);
-        if (slot is null)
+        if (FindSlot(name) is null)
         {
-            return new BoundInvalid(name.Origin);
+            // A member of an enumeration (plan 77), or the name of a function used without a call; a variable of that name would have come first.
+            if (EnumConstant(name) is { } constant)
+            {
+                return constant;
+            }
+
+            if (name.Parts.Count == 1 && _blocks?.FindFunction(name.Parts[0]) is not null)
+            {
+                Report(IecCodes.FunctionIsNoValue, name.Origin, name.FullName);
+                return new BoundInvalid(name.Origin);
+            }
         }
 
-        _used.Add(slot.Index);
+        VariableSlot? slot = ResolveSlot(name);
+        return slot is null ? new BoundInvalid(name.Origin) : ValueOf(slot, name.Origin);
+    }
+
+    /// <summary>The value of a variable that was found: a constant for a constant with a start value, otherwise the variable; a message (and an invalid value) for what has no value of its own.</summary>
+    private BoundExpression ValueOf(VariableSlot slot, IecOrigin origin)
+    {
+        Use(slot);
+        if (slot.Type.IsBlock)
+        {
+            Report(IecCodes.BlockIsNoValue, origin, slot.FullName);
+            return new BoundInvalid(origin);
+        }
+
+        if (slot.Type.IsStruct)
+        {
+            Report(IecCodes.StructIsNoValue, origin, slot.FullName, ExampleField(slot));
+            return new BoundInvalid(origin);
+        }
+
+        if (slot.Type.IsArray)
+        {
+            Report(IecCodes.ArrayIsNoValue, origin, slot.FullName, ExampleField(slot));
+            return new BoundInvalid(origin);
+        }
+
         if (slot is { IsConstant: true, Initial: not null } && !slot.Type.IsUnknown)
         {
-            return new BoundConstant(name.Origin, slot.Type, slot.Initial);
+            return new BoundConstant(origin, slot.Type, slot.Initial);
         }
 
-        return new BoundVariable(name.Origin, slot.Type, slot);
+        return new BoundVariable(origin, slot.Type, slot);
     }
 
     // ---------------------------------------------------------------- operators
@@ -212,6 +247,17 @@ internal sealed partial class PouBinder
         IecType lt = left.Type;
         IecType rt = right.Type;
         IecType operands;
+        if (lt.IsEnum || rt.IsEnum)
+        {
+            // An enumeration is compared with a member of the same enumeration, for equal or not equal only (plan 77).
+            if (lt != rt)
+            {
+                return Mismatch(binary, left, right);
+            }
+
+            return binary.Operator is "=" or "<>" ? Combine(binary, IecType.Bool, lt, left, right) : NotApplicable(binary, lt);
+        }
+
         if (lt.Kind == rt.Kind && lt.Kind is IecTypeKind.Bool or IecTypeKind.Time)
         {
             if (lt.Kind == IecTypeKind.Bool && binary.Operator is not ("=" or "<>"))
@@ -238,6 +284,11 @@ internal sealed partial class PouBinder
         string op = binary.Operator;
         IecType lt = left.Type;
         IecType rt = right.Type;
+        if (lt.IsEnum || rt.IsEnum)
+        {
+            return NotApplicable(binary, lt.IsEnum ? lt : rt);
+        }
+
         if (lt.IsNumeric && rt.IsNumeric)
         {
             if (op == "MOD" && (lt.IsReal || rt.IsReal))

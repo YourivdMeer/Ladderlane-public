@@ -105,6 +105,33 @@ public class TestPlcTests
     }
 
     [Fact]
+    public void The_watchdog_trips_when_three_seconds_are_full_not_one_scan_later()
+    {
+        // Plan 79: like the timer TON of the built-in PLC, in whole milliseconds, so ticks of 1/120 s that add up to 3.0 s with a rounding error make no difference.
+        var sorter = new SorterProgram();
+        sorter.Scan(Coils(SimRunning, PusherBack, Start), 0.0);
+        sorter.Scan(Coils(SimRunning, PusherBack, AtPusher, HighBox), 1.0);
+        sorter.Scan(Coils(SimRunning, AtPusher, HighBox), 1.01);
+
+        sorter.Scan(Coils(SimRunning, AtPusher, HighBox), 3.9999);
+        Assert.False(sorter.Fault);
+        sorter.Scan(Coils(SimRunning, AtPusher, HighBox), 4.0);
+        Assert.True(sorter.Fault);
+
+        var ticks = new SorterProgram();
+        ticks.Scan(Coils(SimRunning, PusherBack, Start), 1 / 120.0);
+        ticks.Scan(Coils(SimRunning, PusherBack, AtPusher, HighBox), 2 / 120.0);
+        for (int tick = 3; tick < 2 + 360; tick++)
+        {
+            ticks.Scan(Coils(SimRunning, AtPusher, HighBox), tick / 120.0);
+            Assert.False(ticks.Fault, "tick " + tick);
+        }
+
+        ticks.Scan(Coils(SimRunning, AtPusher, HighBox), (2 + 360) / 120.0);   // 360 ticks after the scan that started the push
+        Assert.True(ticks.Fault);
+    }
+
+    [Fact]
     public void The_watchdog_does_not_run_while_the_simulation_is_paused()
     {
         var sorter = new SorterProgram();

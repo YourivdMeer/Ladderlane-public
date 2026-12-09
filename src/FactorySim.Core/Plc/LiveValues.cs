@@ -97,7 +97,9 @@ public static partial class LiveValues
         var rows = new List<LiveRow>();
         foreach (bool external in new[] { false, true })
         {
-            foreach (VariableSlot slot in program.Slots.Where(s => s.IsExternal == external))
+            // The place of an instance of a function block (plan 76) has no value of its own; the variables of the instance are rows like any other.
+            // Plan 78: a variable of a list of global variables is neither of the two; the table does not show it yet.
+            foreach (VariableSlot slot in program.Slots.Where(s => s.IsExternal == external && !s.Type.IsPlaceholder && !s.FromList))
             {
                 string value = IecLiteral.Format(slot.Type, program.ValueAt(slot.Index));
                 string? pending = program.Pending.TryGetValue(slot.Index, out PlcValue waiting) ? IecLiteral.Format(slot.Type, waiting) : null;
@@ -127,7 +129,7 @@ public static partial class LiveValues
     public static IReadOnlyDictionary<int, LiveLabel> DeclarationLabels(PlcProgram program)
     {
         var perLine = new SortedDictionary<int, List<(string Name, string Value, IecType Type)>>();
-        foreach (VariableSlot slot in program.Slots.Where(s => !s.IsExternal && s.Origin is { Part: IecPart.Declaration }))
+        foreach (VariableSlot slot in program.Slots.Where(s => !s.IsExternal && !s.Type.IsPlaceholder && s.Origin is { Part: IecPart.Declaration }))
         {
             int line = slot.Origin!.Line - 1;
             if (line < 0)

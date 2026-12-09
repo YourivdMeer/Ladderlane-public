@@ -30,6 +30,24 @@ public static class StParser
         return parser.Finish(parser.Statements());
     }
 
+    /// <summary>
+    /// Plan 77: the text of one data type of a project, without a header: <c>STRUCT … END_STRUCT</c>, <c>(Red, Green := 2)</c> or a type name
+    /// (an alias), each with an optional start value after <c>:=</c>. The declaration is named after <paramref name="pou"/>. A text that is
+    /// wrong is reported and still gives a declaration (of an unsupported type).
+    /// </summary>
+    public static StParseResult<TypeDeclaration> ParseTypeSpec(string source, string? pou = null)
+    {
+        var parser = new Parser(source, pou, IecPart.Declaration);
+        return parser.Finish(parser.TypeText(pou ?? string.Empty));
+    }
+
+    /// <summary>Plan 77: the text of a type name, such as the return type of a function (<c>INT</c>).</summary>
+    public static StParseResult<TypeNode> ParseTypeName(string source, string? pou = null)
+    {
+        var parser = new Parser(source, pou, IecPart.Declaration);
+        return parser.Finish(parser.TypeNameText());
+    }
+
     private sealed class SyntaxAbort : Exception
     {
     }
@@ -303,8 +321,19 @@ public static class StParser
                     {
                         pous.Add(Program());
                     }
-                    else if (IsKw("FUNCTION") || IsKw("FUNCTION_BLOCK") || IsKw("TYPE")
-                        || (Cur.Kind == TokenKind.Identifier && Cur.Upper is "METHOD" or "PROPERTY" or "INTERFACE"))
+                    else if (IsKw("FUNCTION_BLOCK"))
+                    {
+                        pous.Add(FunctionBlock());
+                    }
+                    else if (IsKw("FUNCTION"))
+                    {
+                        pous.Add(Function());
+                    }
+                    else if (IsKw("TYPE"))
+                    {
+                        pous.Add(TypeUnit());
+                    }
+                    else if (Cur.Kind == TokenKind.Identifier && Cur.Upper is "METHOD" or "PROPERTY" or "INTERFACE")
                     {
                         pous.Add(SkipUnit());
                     }
@@ -372,6 +401,385 @@ public static class StParser
             }
 
             return new Pou(first.Origin, name, blocks, body);
+        }
+
+        /// <summary>
+        /// <c>FUNCTION_BLOCK name</c>, its variable blocks and statements, up to <c>END_FUNCTION_BLOCK</c> (plan 76). Unlike the
+        /// program, the block must be closed: it is the closing word that tells where the block ends when a text holds more units.
+        /// </summary>
+        private FunctionBlockPou FunctionBlock()
+        {
+            Token open = Next();
+            if (Cur.Kind != TokenKind.Identifier)
+            {
+                throw Fail(IecCodes.NameExpected, Cur, Found(Cur));
+            }
+
+            string name = Next().Text;
+            var blocks = new List<VariableBlock>();
+            while (IsVarKeyword(Cur))
+            {
+                blocks.Add(VarBlock());
+            }
+
+            _open.Add("END_FUNCTION_BLOCK");
+            List<Statement> body;
+            try
+            {
+                body = StatementList(() => IsKw("PROGRAM") || IsKw("FUNCTION") || IsKw("FUNCTION_BLOCK") || IsKw("TYPE"));
+            }
+            finally
+            {
+                _open.RemoveAt(_open.Count - 1);
+            }
+
+            ExpectEnd("END_FUNCTION_BLOCK", open);
+            return new FunctionBlockPou(open.Origin, name, blocks, body);
+        }
+
+        /// <summary>
+        /// <c>FUNCTION name : type</c>, its variable blocks and statements, up to <c>END_FUNCTION</c> (plan 77). A missing <c>:</c> or return type is
+        /// reported and the unit is still read, so the program that calls the function does not get follow-up messages.
+        /// </summary>
+        private FunctionPou Function()
+        {
+            Token open = Next();
+            if (Cur.Kind != TokenKind.Identifier)
+            {
+                throw Fail(IecCodes.NameExpected, Cur, Found(Cur));
+            }
+
+            string name = Next().Text;
+            TypeNode returnType;
+            if (IsSym(":"))
+            {
+                Next();
+                returnType = TypeOrPlaceholder();
+            }
+            else
+            {
+                Report(IecCodes.Expected, Cur, ":", Found(Cur));
+                returnType = new UnsupportedType(Cur.Origin, "type");
+            }
+
+            var blocks = new List<VariableBlock>();
+            while (IsVarKeyword(Cur))
+            {
+                blocks.Add(VarBlock());
+            }
+
+            _open.Add("END_FUNCTION");
+            List<Statement> body;
+            try
+            {
+                body = StatementList(() => IsKw("PROGRAM") || IsKw("FUNCTION") || IsKw("FUNCTION_BLOCK") || IsKw("TYPE"));
+            }
+            finally
+            {
+                _open.RemoveAt(_open.Count - 1);
+            }
+
+            ExpectEnd("END_FUNCTION", open);
+            return new FunctionPou(open.Origin, name, returnType, blocks, body);
+        }
+
+        /// <summary>A type; a type that is missing is reported and gives a placeholder, so the unit around it is still read.</summary>
+        private TypeNode TypeOrPlaceholder()
+        {
+            Token at = Cur;
+            try
+            {
+                return Type();
+            }
+            catch (SyntaxAbort)
+            {
+                _recovering = false;
+                return new UnsupportedType(at.Origin, "type");
+            }
+        }
+
+        /// <summary><c>TYPE … END_TYPE</c> with one or more type declarations (plan 77).</summary>
+        private TypePou TypeUnit()
+        {
+            Token open = Next();
+            var declarations = new List<TypeDeclaration>();
+            while (!Eof && !IsKw("END_TYPE") && !AtUnitStart())
+            {
+                int before = _p;
+                try
+                {
+                    declarations.Add(TypeEntry());
+                }
+                catch (SyntaxAbort)
+                {
+                    SynchronizeType();
+                }
+
+                if (_p == before)
+                {
+                    Next();
+                }
+            }
+
+            ExpectEnd("END_TYPE", open);
+            return new TypePou(open.Origin, declarations.Count > 0 ? declarations[0].Name : string.Empty, declarations);
+        }
+
+        private bool AtUnitStart() => IsKw("PROGRAM") || IsKw("FUNCTION") || IsKw("FUNCTION_BLOCK") || IsKw("TYPE");
+
+        private void SynchronizeType()
+        {
+            while (!Eof && !IsKw("END_TYPE") && !AtUnitStart())
+            {
+                if (IsSym(";"))
+                {
+                    Next();
+                    break;
+                }
+
+                Next();
+            }
+
+            _recovering = false;
+        }
+
+        /// <summary><c>name : spec [:= start] ;</c> inside a <c>TYPE</c>. A structure needs no <c>;</c> after its <c>END_STRUCT</c>.</summary>
+        private TypeDeclaration TypeEntry()
+        {
+            Token first = Cur;
+            if (first.Kind != TokenKind.Identifier)
+            {
+                throw Fail(IecCodes.NameExpected, first, Found(first));
+            }
+
+            Next();
+            ExpectSym(":");
+            TypeNode spec = TypeSpec();
+            Expression? initial = null;
+            if (IsSym(":="))
+            {
+                Next();
+                initial = spec is UnsupportedType ? SkipStartValue() : StartValue();
+            }
+
+            if (spec is StructType && !IsSym(";"))
+            {
+                return new TypeDeclaration(SpanFrom(first), first.Text, spec, initial);
+            }
+
+            ExpectSemicolon();
+            return new TypeDeclaration(SpanFrom(first), first.Text, spec, initial);
+        }
+
+        /// <summary>The text of one data type of a project: a type without its name (see <see cref="StParser.ParseTypeSpec"/>).</summary>
+        public TypeDeclaration TypeText(string name)
+        {
+            Token first = Cur;
+            TypeNode spec;
+            Expression? initial = null;
+            try
+            {
+                spec = TypeSpec();
+                if (IsSym(":="))
+                {
+                    Next();
+                    initial = spec is UnsupportedType ? SkipStartValue() : StartValue();
+                }
+
+                if (IsSym(";"))
+                {
+                    Next();
+                }
+
+                if (!Eof)
+                {
+                    Report(IecCodes.UnexpectedToken, Cur, Found(Cur));
+                }
+            }
+            catch (SyntaxAbort)
+            {
+                _recovering = false;
+                spec = new UnsupportedType(first.Origin, "type");
+            }
+
+            return new TypeDeclaration(first.Origin, name, spec, initial);
+        }
+
+        /// <summary>The text of a type name, such as a return type (see <see cref="StParser.ParseTypeName"/>).</summary>
+        public TypeNode TypeNameText()
+        {
+            Token first = Cur;
+            try
+            {
+                TypeNode type = Type();
+                if (!Eof)
+                {
+                    Report(IecCodes.UnexpectedToken, Cur, Found(Cur));
+                }
+
+                return type;
+            }
+            catch (SyntaxAbort)
+            {
+                _recovering = false;
+                return new UnsupportedType(first.Origin, "type");
+            }
+        }
+
+        /// <summary>The type of a <c>TYPE</c>: a structure or an enumeration written out, or the same as in a variable (a name, <c>ARRAY …</c>).</summary>
+        private TypeNode TypeSpec()
+        {
+            if (IsKw("STRUCT"))
+            {
+                return StructBody();
+            }
+
+            if (IsSym("("))
+            {
+                return EnumBody();
+            }
+
+            return Type();
+        }
+
+        private StructType StructBody()
+        {
+            Token open = Next();
+            var fields = new List<VariableDeclaration>();
+            while (!Eof && !IsKw("END_STRUCT") && !(Cur.Kind == TokenKind.Keyword && Cur.Upper is not ("AT" or "OF")))
+            {
+                int before = _p;
+                try
+                {
+                    Declaration(fields);
+                }
+                catch (SyntaxAbort)
+                {
+                    SynchronizeField();
+                }
+
+                if (_p == before)
+                {
+                    Next();
+                }
+            }
+
+            if (IsKw("END_STRUCT"))
+            {
+                Next();
+            }
+            else
+            {
+                Report(IecCodes.MissingEnd, open, "STRUCT", open.Origin.Line, "END_STRUCT");
+            }
+
+            return new StructType(SpanFrom(open), fields);
+        }
+
+        private void SynchronizeField()
+        {
+            while (!Eof && !IsKw("END_STRUCT") && !(Cur.Kind == TokenKind.Keyword && Cur.Upper is not ("AT" or "OF")))
+            {
+                if (IsSym(";"))
+                {
+                    Next();
+                    break;
+                }
+
+                Next();
+            }
+
+            _recovering = false;
+        }
+
+        private EnumType EnumBody()
+        {
+            Token open = Next();
+            var members = new List<EnumMemberDeclaration>();
+            while (!Eof && !IsSym(")"))
+            {
+                if (Cur.Kind != TokenKind.Identifier)
+                {
+                    throw Fail(IecCodes.NameExpected, Cur, Found(Cur));
+                }
+
+                Token name = Next();
+                Expression? value = null;
+                if (IsSym(":="))
+                {
+                    Next();
+                    value = ParseExpression();
+                }
+
+                members.Add(new EnumMemberDeclaration(SpanFrom(name), name.Text, value));
+                if (IsSym(","))
+                {
+                    Next();
+                    continue;
+                }
+
+                break;
+            }
+
+            ExpectSym(")");
+            return new EnumType(SpanFrom(open), members);
+        }
+
+        /// <summary>A start value after <c>:=</c>; a structure start value, <c>(x := 1, y := 2)</c>, is skipped and kept as an unsupported expression.</summary>
+        private Expression StartValue()
+        {
+            if (IsSym("(") && Peek(1).Kind == TokenKind.Identifier && Peek(2).IsSymbol(":="))
+            {
+                return SkipStartValue("structure start value");
+            }
+
+            if (IsSym("["))
+            {
+                return ArrayStartValue();
+            }
+
+            return ParseExpression();
+        }
+
+        /// <summary><c>[1, 2, 3]</c> or <c>[3(0), 5]</c> (plan 78): the values of an array, row by row, each with an optional repeat count.</summary>
+        private ArrayLiteral ArrayStartValue()
+        {
+            Token open = Next();
+            var items = new List<ArrayItem>();
+            while (true)
+            {
+                Token start = Cur;
+                Expression first = ParseExpression();
+                if (IsSym("("))
+                {
+                    Next();
+                    Expression value = ParseExpression();
+                    ExpectSym(")");
+                    items.Add(new ArrayItem(SpanFrom(start), first, value));
+                }
+                else
+                {
+                    items.Add(new ArrayItem(SpanFrom(start), null, first));
+                }
+
+                if (IsSym(","))
+                {
+                    Next();
+                    continue;
+                }
+
+                break;
+            }
+
+            ExpectSym("]");
+            return new ArrayLiteral(SpanFrom(open), items);
+        }
+
+        private UnsupportedExpression SkipStartValue(string construct = "start value")
+        {
+            Token first = Cur;
+            SkipInitializer();
+            return new UnsupportedExpression(SpanFrom(first), construct);
         }
 
         private UnsupportedPou SkipUnit()
@@ -466,7 +874,7 @@ public static class StParser
             }
 
             var variables = new List<VariableDeclaration>();
-            while (!Eof && !IsKw("END_VAR") && !(Cur.Kind == TokenKind.Keyword && Cur.Upper != "AT"))
+            while (!Eof && !IsKw("END_VAR") && !(Cur.Kind == TokenKind.Keyword && Cur.Upper is not ("AT" or "OF")))
             {
                 int before = _p;
                 try
@@ -501,7 +909,7 @@ public static class StParser
 
         private void SynchronizeDeclaration()
         {
-            while (!Eof && !IsKw("END_VAR") && !(Cur.Kind == TokenKind.Keyword && Cur.Upper != "AT"))
+            while (!Eof && !IsKw("END_VAR") && !(Cur.Kind == TokenKind.Keyword && Cur.Upper is not ("AT" or "OF")))
             {
                 if (IsSym(";"))
                 {
@@ -560,7 +968,7 @@ public static class StParser
                 }
                 else
                 {
-                    initial = ParseExpression();
+                    initial = StartValue();
                 }
             }
 
@@ -577,8 +985,7 @@ public static class StParser
             Token first = Cur;
             if (first.IsKeyword("ARRAY"))
             {
-                SkipTypeTail();
-                return new UnsupportedType(SpanFrom(first), "ARRAY");
+                return ArrayTypeBody();
             }
 
             if (first.IsKeyword("STRUCT"))
@@ -640,6 +1047,34 @@ public static class StParser
             }
 
             throw Fail(IecCodes.TypeExpected, Cur, Found(Cur));
+        }
+
+        /// <summary><c>ARRAY [1..5, 0..2] OF INT</c> (plan 78): one to three dimensions; whether the bounds are fixed, the binder decides.</summary>
+        private ArrayType ArrayTypeBody()
+        {
+            Token first = Next();
+            ExpectSym("[");
+            var dimensions = new List<ArrayDimension>();
+            while (true)
+            {
+                Token start = Cur;
+                Expression low = ParseExpression();
+                ExpectSym("..");
+                Expression high = ParseExpression();
+                dimensions.Add(new ArrayDimension(SpanFrom(start), low, high));
+                if (IsSym(","))
+                {
+                    Next();
+                    continue;
+                }
+
+                break;
+            }
+
+            ExpectSym("]");
+            ExpectKw("OF");
+            TypeNode element = Type();
+            return new ArrayType(SpanFrom(first), dimensions, element);
         }
 
         /// <summary>Skips a group in brackets, keeping count of nested ones; stops at the end of the text or a <c>;</c>.</summary>
@@ -1093,7 +1528,10 @@ public static class StParser
             throw Fail(IecCodes.ExpressionExpected, t, Found(t));
         }
 
-        /// <summary>A name, a call, or (for what the PLC does not support) an index, a pointer or a bit.</summary>
+        /// <summary>
+        /// A name, a call, or a name with an index or a bit (plan 78: <c>a[i].x</c>, <c>w.3</c>). A pointer (<c>^</c>) is not supported and gives an unsupported
+        /// expression. A dotted name without index or bit stays one <see cref="NameExpression"/>.
+        /// </summary>
         private Expression NameOrCall()
         {
             Token first = Cur;
@@ -1104,49 +1542,91 @@ public static class StParser
 
             Next();
             var parts = new List<string> { first.Text };
-            string? unsupported = null;
+            var segments = new List<NameSegment>();
+            var segmentFirst = first;
+            IReadOnlyList<Expression>? indices = null;
+            int? bit = null;
+            bool access = false;
+            bool bitDone = false;
+            bool pointer = false;
             while (true)
             {
-                if (IsSym("."))
+                if (IsSym("["))
                 {
-                    Next();
-                    if (Cur.Kind == TokenKind.Identifier)
+                    if (indices is not null)
                     {
-                        parts.Add(Next().Text);
-                    }
-                    else if (Cur.Kind == TokenKind.Integer)
-                    {
-                        Next();
-                        unsupported ??= "bit access";
-                    }
-                    else
-                    {
-                        throw Fail(IecCodes.NameExpected, Cur, Found(Cur));
+                        throw Fail(IecCodes.UnexpectedToken, Cur, Cur.Text);
                     }
 
+                    Next();
+                    var list = new List<Expression>();
+                    while (true)
+                    {
+                        list.Add(ParseExpression());
+                        if (IsSym(","))
+                        {
+                            Next();
+                            continue;
+                        }
+
+                        break;
+                    }
+
+                    ExpectSym("]");
+                    indices = list;
+                    access = true;
                     continue;
                 }
 
-                if (IsSym("["))
+                if (IsSym("."))
                 {
-                    SkipGroup("[", "]");
-                    unsupported ??= "[]";
-                    continue;
+                    IecOrigin segmentOrigin = SpanFrom(segmentFirst);
+                    Next();
+                    if (Cur.Kind == TokenKind.Identifier)
+                    {
+                        segments.Add(new NameSegment(segmentOrigin, parts[^1], indices));
+                        indices = null;
+                        segmentFirst = Cur;
+                        parts.Add(Next().Text);
+                        continue;
+                    }
+
+                    if (Cur.Kind == TokenKind.Integer && Cur.Base == 10)
+                    {
+                        Token number = Next();
+                        bit = number.IntegerValue > 4096 ? 4096 : (int)number.IntegerValue;
+                        segments.Add(new NameSegment(segmentOrigin, parts[^1], indices));
+                        access = true;
+                        bitDone = true;
+                        break;
+                    }
+
+                    throw Fail(IecCodes.NameExpected, Cur, Found(Cur));
                 }
 
                 if (IsSym("^"))
                 {
                     Next();
-                    unsupported ??= "^";
+                    pointer = true;
                     continue;
                 }
 
                 break;
             }
 
-            if (unsupported is not null)
+            if (pointer)
             {
-                return new UnsupportedExpression(SpanFrom(first), unsupported);
+                return new UnsupportedExpression(SpanFrom(first), "^");
+            }
+
+            if (access)
+            {
+                if (!bitDone)
+                {
+                    segments.Add(new NameSegment(SpanFrom(segmentFirst), parts[^1], indices));
+                }
+
+                return new AccessExpression(SpanFrom(first), segments, bit);
             }
 
             var name = new NameExpression(SpanFrom(first), parts);

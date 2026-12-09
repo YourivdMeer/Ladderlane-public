@@ -1,0 +1,216 @@
+{
+  "format": "factorysim-plc",
+  "version": 1,
+  "pous": [
+    {
+      "name": "PLC_PRG",
+      "kind": "program",
+      "language": "st",
+      "declaration": "VAR\n\nEND_VAR",
+      "body": ""
+    }
+  ],
+  "io": [
+    {
+      "gvl": "IO",
+      "name": "iStart",
+      "type": "BOOL",
+      "isInput": true,
+      "tag": {
+        "name": "Start button",
+        "direction": "sensor",
+        "area": "coil",
+        "offset": 0,
+        "iecAddress": "%IX0.0",
+        "variable": "IO.iStart",
+        "description": "Startknop (puls)"
+      },
+      "part": "Simulator",
+      "signal": "Start button"
+    },
+    {
+      "gvl": "IO",
+      "name": "iStop",
+      "type": "BOOL",
+      "isInput": true,
+      "tag": {
+        "name": "Stop button",
+        "direction": "sensor",
+        "area": "coil",
+        "offset": 1,
+        "iecAddress": "%IX0.1",
+        "variable": "IO.iStop",
+        "description": "Stopknop (TRUE = ingedrukt)"
+      },
+      "part": "Simulator",
+      "signal": "Stop button"
+    },
+    {
+      "gvl": "IO",
+      "name": "iAtPusher",
+      "type": "BOOL",
+      "isInput": true,
+      "tag": {
+        "name": "At pusher",
+        "direction": "sensor",
+        "area": "coil",
+        "offset": 2,
+        "iecAddress": "%IX0.2",
+        "variable": "IO.iAtPusher",
+        "description": "Photo-eye: doos voor de pusher"
+      },
+      "itemId": "eye-low",
+      "part": "At pusher",
+      "signal": "",
+      "assetName": "Diffuse sensor (photo-eye)"
+    },
+    {
+      "gvl": "IO",
+      "name": "iHighBox",
+      "type": "BOOL",
+      "isInput": true,
+      "tag": {
+        "name": "High box",
+        "direction": "sensor",
+        "area": "coil",
+        "offset": 3,
+        "iecAddress": "%IX0.3",
+        "variable": "IO.iHighBox",
+        "description": "Hoge photo-eye: doos is hoog"
+      },
+      "itemId": "eye-high",
+      "part": "High box",
+      "signal": "",
+      "assetName": "Diffuse sensor (photo-eye)"
+    },
+    {
+      "gvl": "IO",
+      "name": "iPusherBack",
+      "type": "BOOL",
+      "isInput": true,
+      "tag": {
+        "name": "Pusher back",
+        "direction": "sensor",
+        "area": "coil",
+        "offset": 4,
+        "iecAddress": "%IX0.4",
+        "variable": "IO.iPusherBack",
+        "description": "Pusher ingetrokken"
+      },
+      "itemId": "pusher",
+      "part": "Pusher",
+      "signal": "back",
+      "assetName": "Pusher"
+    },
+    {
+      "gvl": "IO",
+      "name": "iPusherFront",
+      "type": "BOOL",
+      "isInput": true,
+      "tag": {
+        "name": "Pusher front",
+        "direction": "sensor",
+        "area": "coil",
+        "offset": 5,
+        "iecAddress": "%IX0.5",
+        "variable": "IO.iPusherFront",
+        "description": "Pusher uitgeschoven"
+      },
+      "itemId": "pusher",
+      "part": "Pusher",
+      "signal": "front",
+      "assetName": "Pusher"
+    },
+    {
+      "gvl": "IO",
+      "name": "iSimRunning",
+      "type": "BOOL",
+      "isInput": true,
+      "tag": {
+        "name": "Sim running",
+        "direction": "sensor",
+        "area": "coil",
+        "offset": 6,
+        "iecAddress": "%IX0.6",
+        "variable": "IO.iSimRunning",
+        "description": "Simulatie draait (niet gepauzeerd)"
+      },
+      "part": "Simulator",
+      "signal": "Sim running"
+    },
+    {
+      "gvl": "IO",
+      "name": "oConveyor",
+      "type": "BOOL",
+      "isInput": false,
+      "tag": {
+        "name": "Conveyor",
+        "direction": "actuator",
+        "area": "discreteInput",
+        "offset": 0,
+        "iecAddress": "%QX0.0",
+        "variable": "IO.oConveyor",
+        "description": "Band aan"
+      },
+      "itemId": "main-belt",
+      "part": "Conveyor",
+      "signal": "",
+      "assetName": "Bandtransporteur 6 m (MVP)"
+    },
+    {
+      "gvl": "IO",
+      "name": "oPusher",
+      "type": "BOOL",
+      "isInput": false,
+      "tag": {
+        "name": "Pusher",
+        "direction": "actuator",
+        "area": "discreteInput",
+        "offset": 1,
+        "iecAddress": "%QX0.1",
+        "variable": "IO.oPusher",
+        "description": "Pusher uitschuiven (monostabiel)"
+      },
+      "itemId": "pusher",
+      "part": "Pusher",
+      "signal": "",
+      "assetName": "Pusher"
+    },
+    {
+      "gvl": "IO",
+      "name": "oEmitter",
+      "type": "BOOL",
+      "isInput": false,
+      "tag": {
+        "name": "Emitter",
+        "direction": "actuator",
+        "area": "discreteInput",
+        "offset": 2,
+        "iecAddress": "%QX0.2",
+        "variable": "IO.oEmitter",
+        "description": "Dozen spawnen"
+      },
+      "itemId": "emitter",
+      "part": "Emitter",
+      "signal": "",
+      "assetName": "Emitter"
+    },
+    {
+      "gvl": "IO",
+      "name": "oRunLamp",
+      "type": "BOOL",
+      "isInput": false,
+      "tag": {
+        "name": "Run lamp",
+        "direction": "actuator",
+        "area": "discreteInput",
+        "offset": 3,
+        "iecAddress": "%QX0.3",
+        "variable": "IO.oRunLamp",
+        "description": "Lamp in bedrijf"
+      },
+      "part": "Simulator",
+      "signal": "Run lamp"
+    }
+  ]
+}

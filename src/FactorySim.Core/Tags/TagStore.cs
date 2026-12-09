@@ -149,6 +149,16 @@ public sealed class TagStore
         SetSensorNumber(name, ToNumber(value * definition.Scale));
     }
 
+    /// <summary>Reads the bool sensor value of this tick, as the simulation wrote it (plan 84: a never goal can watch a sensor tag too).</summary>
+    public bool GetSensor(string name)
+    {
+        int index = IndexOf(name, TagDirection.Sensor, TagKind.Bool);
+        lock (_gate)
+        {
+            return _sensorWorking[_slot[index]];
+        }
+    }
+
     /// <summary>Reads the bool actuator value to use this tick (forced value while forced).</summary>
     public bool GetActuator(string name)
     {

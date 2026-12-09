@@ -6,7 +6,7 @@ using Xunit;
 
 namespace FactorySim.Core.Tests.Iec;
 
-/// <summary>Plan 60: the example program <c>sorteren.st</c> binds on the tags of the MVP scene and sorts like the test PLC.</summary>
+/// <summary>Plan 60: the example program <c>sorteren.st</c>, and its English twin <c>sorting.st</c>, bind on the tags of the MVP scene and sort like the test PLC.</summary>
 public class SorterExampleTests
 {
     private static string RepoFile(params string[] parts)
@@ -21,7 +21,9 @@ public class SorterExampleTests
         return Path.Combine(new[] { directory!.FullName }.Concat(parts).ToArray());
     }
 
-    private static (TagStore Store, EmbeddedPlcLink Link, PlcProgram Program) Build()
+    public static TheoryData<string> Sorters => new() { "nl/sorteren.st", "en/sorting.st" };
+
+    private static (TagStore Store, EmbeddedPlcLink Link, PlcProgram Program) Build(string sorter)
     {
         var catalog = AssetCatalog.FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "catalog.json")));
         Scene scene = Scene.FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "mvp_sorting.fsscene.json")));
@@ -30,7 +32,7 @@ public class SorterExampleTests
         IReadOnlyList<IoVariable> variables = IoVariables.Build(IoList.Build(scene, catalog, entries));
         var diagnostics = new List<IecDiagnostic>();
         var symbols = IoVariables.ToSymbols(variables, diagnostics);
-        string source = File.ReadAllText(RepoFile("src", "FactorySim.App", "plc", "voorbeelden", "sorteren.st"));
+        string source = File.ReadAllText(RepoFile("src", "FactorySim.App", "plc", "voorbeelden", sorter));
         StParseResult<StUnit> parsed = StParser.ParseUnit(source);
         Assert.Empty(parsed.Diagnostics);
         BindResult bound = IecBinder.Bind(parsed.Value, symbols);
@@ -42,18 +44,21 @@ public class SorterExampleTests
         return (store, link, program);
     }
 
-    [Fact]
-    public void The_example_binds_without_a_message_on_the_tags_of_the_mvp_scene()
+    [Theory]
+    [InlineData("nl/sorteren.st", "Sorteren")]
+    [InlineData("en/sorting.st", "Sorting")]
+    public void The_example_binds_without_a_message_on_the_tags_of_the_mvp_scene(string sorter, string name)
     {
-        (_, _, PlcProgram program) = Build();
+        (_, _, PlcProgram program) = Build(sorter);
 
-        Assert.Equal("Sorteren", program.Name);
+        Assert.Equal(name, program.Name);
     }
 
-    [Fact]
-    public void Start_runs_the_line_and_stop_halts_the_belt_in_the_same_tick()
+    [Theory]
+    [MemberData(nameof(Sorters))]
+    public void Start_runs_the_line_and_stop_halts_the_belt_in_the_same_tick(string sorter)
     {
-        (TagStore store, EmbeddedPlcLink link, _) = Build();
+        (TagStore store, EmbeddedPlcLink link, _) = Build(sorter);
         store.SetSensor("Sim running", true);
 
         store.SetSensor("Start button", true);
@@ -69,10 +74,11 @@ public class SorterExampleTests
         Assert.False(store.GetActuator("Run lamp"));
     }
 
-    [Fact]
-    public void A_high_box_is_pushed_once_and_counted()
+    [Theory]
+    [MemberData(nameof(Sorters))]
+    public void A_high_box_is_pushed_once_and_counted(string sorter)
     {
-        (TagStore store, EmbeddedPlcLink link, PlcProgram program) = Build();
+        (TagStore store, EmbeddedPlcLink link, PlcProgram program) = Build(sorter);
         store.SetSensor("Sim running", true);
         store.SetSensor("Pusher back", true);
         store.SetSensor("Start button", true);

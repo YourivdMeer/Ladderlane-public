@@ -11,6 +11,12 @@ public sealed class PlcProject
     /// <summary>The declaration of the empty <c>PLC_PRG</c> of a new project.</summary>
     public const string DefaultDeclaration = "VAR\n\nEND_VAR";
 
+    /// <summary>Plan 78: the name of the list of global variables that a project has by default (see <see cref="EnsureDefaultGlobalList"/>).</summary>
+    public const string DefaultGlobalName = "Globaal";
+
+    /// <summary>Plan 78: the declaration of an empty list of global variables.</summary>
+    public const string DefaultGlobalDeclaration = "VAR_GLOBAL\n\nEND_VAR";
+
     private readonly List<PlcPou> _pous = new();
 
     public PlcProject()
@@ -52,7 +58,41 @@ public sealed class PlcProject
     /// Plan 68: true when there is something to keep in a file next to the scene: a text that is not the empty <c>PLC_PRG</c>, another
     /// POU, or the I/O of a <em>Laden</em>. A scene for which no program was ever made gets no program file.
     /// </summary>
-    public bool HasProgram => LoadedIo is not null || _pous.Count != 1 || Main.Declaration != DefaultDeclaration || Main.Body.Length != 0;
+    public bool HasProgram =>
+        LoadedIo is not null || _pous.Count(pou => !IsEmptyDefaultGlobalList(pou)) != 1 || Main.Declaration != DefaultDeclaration || Main.Body.Length != 0;
+
+    /// <summary>
+    /// Plan 78: true for the default list of global variables as long as nothing is declared in it. Such a list is a convenience of the window, not part
+    /// of the program: it does not make a program (<see cref="HasProgram"/>) and is not written to the file, so a project without variables of its own
+    /// is written exactly as before the lists existed.
+    /// </summary>
+    public static bool IsEmptyDefaultGlobalList(PlcPou pou) =>
+        pou.Kind == PlcPouKind.GlobalList
+        && pou.Name.Equals(DefaultGlobalName, StringComparison.OrdinalIgnoreCase)
+        && pou.Declaration.Replace("\r", string.Empty, StringComparison.Ordinal).Trim() is "" or "VAR_GLOBAL\n\nEND_VAR" or "VAR_GLOBAL\nEND_VAR";
+
+    /// <summary>
+    /// Plan 78: a project has one list of global variables by default, called <see cref="DefaultGlobalName"/>. A new project does not hold it yet (so a
+    /// new scene has no program of its own to keep): the window asks for it with this call when the user wants to declare a global variable. Returns the
+    /// first list of the project when there is one, the list it made when the name is free, and null when the name is taken by something that is not a list.
+    /// </summary>
+    public PlcPou? EnsureDefaultGlobalList()
+    {
+        PlcPou? existing = _pous.FirstOrDefault(pou => pou.Kind == PlcPouKind.GlobalList);
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        if (_pous.Any(pou => pou.Name.Equals(DefaultGlobalName, StringComparison.OrdinalIgnoreCase)))
+        {
+            return null;
+        }
+
+        var list = new PlcPou(DefaultGlobalName, PlcPouKind.GlobalList, PlcLanguage.St, DefaultGlobalDeclaration, string.Empty);
+        Add(list);
+        return list;
+    }
 
     /// <summary>Raised when the text of a POU changed.</summary>
     public event Action? Changed;
@@ -81,7 +121,7 @@ public sealed class PlcProject
         copy._pous.Clear();
         foreach (PlcPou pou in _pous)
         {
-            copy.Add(new PlcPou(pou.Name, pou.Kind, pou.Language, pou.Declaration, pou.Body));
+            copy.Add(new PlcPou(pou.Name, pou.Kind, pou.Language, pou.Declaration, pou.Body, pou.ReturnType));
         }
 
         copy.LoadedIo = LoadedIo;

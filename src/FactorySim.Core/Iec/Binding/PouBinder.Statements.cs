@@ -39,42 +39,55 @@ internal sealed partial class PouBinder
 
     private BoundStatement? BindAssignment(AssignmentStatement assignment)
     {
-        VariableSlot? target = null;
+        AccessPath? path = null;
         if (assignment.Target is NameExpression name)
         {
-            target = ResolveSlot(name);
-            if (target is not null)
-            {
-                _used.Add(target.Index);
-                if (target.IsConstant)
-                {
-                    Report(IecCodes.ConstantWritten, name.Origin, target.FullName);
-                    target = null;
-                }
-                else if (target.IsInput)
-                {
-                    Report(IecCodes.InputWritten, name.Origin, target.FullName);
-                    target = null;
-                }
-            }
+            VariableSlot? slot = ResolveTarget(name);
+            path = slot is null ? null : AccessPath.Of(slot);
+        }
+        else if (assignment.Target is AccessExpression access)
+        {
+            path = ResolveAccessTarget(access);
         }
         else if (assignment.Target is UnsupportedExpression unsupported)
         {
             ReportConstruct(unsupported.Construct, unsupported.Origin);
         }
 
+        if (path is { Slot.Type.IsPlaceholder: true } && path.Bit is null)
+        {
+            if (!path.IsPlain)
+            {
+                // a structure or an array element whose place is worked out while the program runs: its fields are not copied one by one
+                ReportConstruct("structure with a variable index", assignment.Target.Origin);
+                BindExpression(assignment.Value);
+                return null;
+            }
+
+            if (path.Slot.Type.IsStruct || path.Slot.Type.IsArray)
+            {
+                return BindAggregateAssignment(assignment, path.Slot);
+            }
+        }
+
         BoundExpression value = BindExpression(assignment.Value);
-        if (target is null || target.Type.IsUnknown)
+        if (path is null || path.Type.IsUnknown)
         {
             return null;
         }
 
-        value = ConvertForAssignment(value, target.Type);
-        return value is BoundInvalid ? null : new BoundAssignment(assignment.Origin, target, value);
+        value = ConvertForAssignment(value, path.Type);
+        return value is BoundInvalid ? null : WriteOf(assignment.Origin, path, value);
     }
 
     private BoundStatement? BindCallStatement(CallStatement statement)
     {
+        // The call of an instance of a function block (plan 76): a name that is declared as an instance wins over a function of that name.
+        if (FindSlot(statement.Call.Target) is { Type.IsBlock: true } instance)
+        {
+            return BindBlockCall(statement, instance);
+        }
+
         BoundExpression call = BindCall(statement.Call);
         return call is BoundInvalid ? null : new BoundCallStatement(statement.Origin, call);
     }
@@ -107,7 +120,7 @@ internal sealed partial class PouBinder
     {
         BoundExpression selector = BindExpression(statement.Selector);
         IecType type = ConcreteType(selector.Type);
-        bool usable = type.IsInteger;
+        bool usable = type.IsInteger || type.IsEnum;
         if (!usable && !type.IsUnknown)
         {
             Report(IecCodes.CaseNotInteger, selector.Origin);
@@ -168,7 +181,7 @@ internal sealed partial class PouBinder
         VariableSlot? counter = ResolveSlot(statement.Counter);
         if (counter is not null)
         {
-            _used.Add(counter.Index);
+            Use(counter);
             if (counter.IsExternal || counter.IsConstant || (counter.Type.Kind != IecTypeKind.Int && !counter.Type.IsUnknown))
             {
                 Report(IecCodes.ForCounterInvalid, statement.Counter.Origin);

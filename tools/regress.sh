@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Full regression: build, unit and integration tests, the public check, every scene self-test headless,
-# ui in English, plc:50 and api against the fake PLC, plc:50 against the built-in test PLC and the built-in ST PLC, and twelve
+# ui in English, plc:50 and api against the fake PLC, plc:50 against the built-in test PLC and the built-in ST PLC (the example and the acceptance program), and twelve
 # self-tests with a window. Takes about 40 minutes.
 #
 #   bash tools/regress.sh                (Git Bash, from anywhere)
@@ -107,7 +107,7 @@ if [ -f tools/public/export_public.py ]; then     # optional local check
   grep -E "LEAK|PUBLIC CHECK" "$TMP/public.log"; check_step "public check" "PUBLIC CHECK: PASS" "LEAK" "$TMP/public.log"
 fi
 
-for m in blocks snap bodyorder sorterangle freeplace decor timescale trace stats bidir speed tank robot robotsize assembly sensors transport crane machining ui palletizer lift station heavy sorters panel operator plcwin sort:20 controls editor line; do
+for m in blocks snap bodyorder sorterangle freeplace decor timescale trace stats bidir speed tank robot robotsize assembly sensors transport crane machining ui palletizer lift station heavy sorters panel operator plcwin plcfb sort:20 controls editor line grade; do
   run_godot "$m" "" --headless --path src/FactorySim.App -- --selftest=$m
 done
 
@@ -123,6 +123,7 @@ kill $P
 
 run_godot "plc:50 (built-in test PLC, no Python)" "low=|errors|test PLC" --headless --path src/FactorySim.App -- --selftest=plc:50 --test-plc
 run_godot "plc:50 (built-in PLC, ST)" "low=|errors|ST PLC" --headless --path src/FactorySim.App -- --selftest=plc:50 --st-plc
+run_godot "plc:50 (built-in PLC, acceptance program)" "low=|errors|ST PLC" --headless --path src/FactorySim.App -- --selftest=plc:50 --st-plc=codesys/acceptatie/PLC_PRG.st
 
 # With a window: timing differs from headless, and screenshots only work here.
 for m in blocks snap freeplace decor ui editor machining crane assembly robot timescale trace plcwin; do

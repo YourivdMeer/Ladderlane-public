@@ -11,11 +11,11 @@ namespace FactorySim.App;
 
 /// <summary>
 /// Plan 69: a program on its own. What the programming window needs to open a program file in the scene that is open, to save a copy,
-/// to name an ST file, and to list the example programs that fit the scene (<c>res://plc/voorbeelden/*.st</c>).
+/// to name an ST file, and to list the example programs that fit the scene (<c>res://plc/voorbeelden/&lt;language&gt;/*.st</c>).
 /// </summary>
 public partial class Main
 {
-    /// <summary>The folder of the example programs; <c>*.st</c> is in the <c>include_filter</c> of the export, so they are in the pck.</summary>
+    /// <summary>The folder of the example programs, with a folder per language; <c>*.st</c> is in the <c>include_filter</c> of the export, so they are in the pck.</summary>
     public const string PlcExamplesFolder = "res://plc/voorbeelden";
 
     private IPlcFiles? _plcFilesHost;
@@ -23,11 +23,22 @@ public partial class Main
     /// <summary>The files of the programming window; made when the window opens.</summary>
     private IPlcFiles PlcFilesHost => _plcFilesHost ??= new PlcFiles(this);
 
+    /// <summary>
+    /// The folder of the examples for the UI language: <c>res://plc/voorbeelden/&lt;code&gt;</c>, or that of English when the language has
+    /// none (<see cref="PlcExamples.LanguageOf"/>). An example is one file per language; a file loose in the folder itself is not shown.
+    /// </summary>
+    public string PlcExamplesLanguageFolder()
+    {
+        string? code = PlcExamples.LanguageOf(DirAccess.GetDirectoriesAt(PlcExamplesFolder), FactorySim.Core.Localization.Strings.Current.Active);
+        return code is null ? PlcExamplesFolder : $"{PlcExamplesFolder}/{code}";
+    }
+
     /// <summary>The example programs whose <c>IO.</c> names all exist in the scene, by file name (plan 69).</summary>
     public IReadOnlyList<PlcExampleFile> PlcFittingExamples()
     {
         var found = new List<PlcExampleFile>();
-        using DirAccess? folder = DirAccess.Open(PlcExamplesFolder);
+        string examples = PlcExamplesLanguageFolder();
+        using DirAccess? folder = DirAccess.Open(examples);
         if (folder is null)
         {
             return found;
@@ -36,7 +47,7 @@ public partial class Main
         IReadOnlyList<IoVariable> variables = PlcIoVariables();
         foreach (string name in folder.GetFiles().Where(file => file.EndsWith(StFile.Extension, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase))
         {
-            string path = PlcExamplesFolder + "/" + name;
+            string path = examples + "/" + name;
             string text = FileAccess.GetFileAsString(path);
             if (text.Length > 0 && PlcExamples.Fits(text, variables))
             {

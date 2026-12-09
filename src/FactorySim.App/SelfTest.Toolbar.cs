@@ -1,3 +1,4 @@
+using System.Linq;
 using FactorySim.Core;
 using Godot;
 
@@ -117,5 +118,11 @@ public partial class SelfTest
         GD.Print($"SELFTEST ui languages: {string.Join(",", codes)} checked={checkedCode} active={active} toOther='{toOther}'");
         SortersCheck("language menu lists nl and en and marks the active one", codes.Contains("nl") && codes.Contains("en") && checkedCode == active);
         SortersCheck("choosing a language answers in that language", messages);
+
+        // The example programs of the PLC window come from the folder of the UI language (plc/voorbeelden/<code>).
+        string examples = Main.PlcExamplesLanguageFolder();
+        string[] files = DirAccess.GetFilesAt(examples).Where(name => name.EndsWith(".st", System.StringComparison.OrdinalIgnoreCase)).ToArray();
+        SortersCheck($"PLC examples in the language of the UI: {examples} ({string.Join(", ", files)})",
+            examples == $"{Main.PlcExamplesFolder}/{active}" && files.Length > 0);
     }
 }

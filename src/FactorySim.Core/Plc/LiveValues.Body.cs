@@ -28,7 +28,11 @@ public static partial class LiveValues
         {
             if (!slot.IsExternal)
             {
-                locals.TryAdd(slot.FullName, slot);
+                if (!slot.Type.IsPlaceholder)
+                {
+                    locals.TryAdd(slot.FullName, slot);       // the place of an instance (plan 76) has no value to show
+                }
+
                 continue;
             }
 

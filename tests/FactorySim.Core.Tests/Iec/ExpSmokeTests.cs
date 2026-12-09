@@ -101,10 +101,12 @@ public class ExpSmokeTests
     [Theory]
     [InlineData("02_timers_tellers.exp")]
     [InlineData("04_sorteerscene.exp")]
-    public void A_program_with_standard_blocks_says_they_come_in_a_later_version(string fileName)
+    public void A_program_with_standard_blocks_does_not_say_they_come_in_a_later_version(string fileName)
     {
+        // Plan 79: the standard blocks are built in. A program that uses them gets no message about them.
         Outcome outcome = Run(fileName);
-        Assert.Contains(outcome.Messages, m => m.Code == IecCodes.StandardBlockLater);
+        Assert.DoesNotContain(outcome.Messages, m => m.Code == IecCodes.StandardBlockLater);
+        Assert.DoesNotContain(outcome.Messages, m => m.Code is IecCodes.StandardBlockName or IecCodes.BlockNeedsInstance);
     }
 
     private static bool Has(Outcome outcome, string code, int fileLine, IecPart part) =>
@@ -123,8 +125,8 @@ public class ExpSmokeTests
         // row 3: SIZEOF
         Assert.True(Has(outcome, IecCodes.NotPlanned, 46, IecPart.Body), "SIZEOF on line 46");
 
-        // row 4: bit access on a word
-        Assert.True(Has(outcome, IecCodes.NotYetSupported, 47, IecPart.Body), "wTeller.0 on line 47");
+        // row 4: bit access on a word is supported since plan 78: no message on that line any more
+        Assert.False(outcome.Messages.Any(m => m.Origin.FileLine == 47 && m.Origin.Part == IecPart.Body && m.Origin.Pou == "PLC_PRG" && m.Severity == IecSeverity.Error), "wTeller.0 on line 47");
 
         // row 5: VAR RETAIN is only a warning
         IecDiagnostic retain = Assert.Single(outcome.Messages, m => m.Code == IecCodes.RetainIgnored && m.Origin.Pou == "PLC_PRG");

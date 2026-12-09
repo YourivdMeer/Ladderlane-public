@@ -5,14 +5,8 @@ public static class UnsupportedConstructs
 {
     private static readonly HashSet<string> Later = new(StringComparer.OrdinalIgnoreCase)
     {
-        "FUNCTION", "FUNCTION_BLOCK", "TYPE", "ARRAY", "STRUCT", "enumeration", "VAR_IN_OUT", "VAR_EXTERNAL", "VAR_TEMP",
-        "bit access", "[]", "CONTINUE",
-    };
-
-    /// <summary>Standard function blocks; they come with C3.</summary>
-    public static readonly IReadOnlySet<string> StandardBlocks = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-    {
-        "TON", "TOF", "TP", "R_TRIG", "F_TRIG", "CTU", "CTD", "CTUD", "SR", "RS",
+        "FUNCTION_BLOCK", "VAR_IN_OUT", "VAR_EXTERNAL CONSTANT", "VAR_TEMP", "CONTINUE",
+        "ARRAY OF function block", "function block in a global list",
     };
 
     /// <summary>Types that are not planned.</summary>

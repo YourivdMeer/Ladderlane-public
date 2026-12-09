@@ -28,6 +28,7 @@ public static class IecLiteral
         IecTypeKind.Bits => "16#FF",
         IecTypeKind.Real => "1.5",
         IecTypeKind.Time => "T#2s300ms",
+        IecTypeKind.Enum => type.Members.Count > 0 ? type.Members[0].Name : "0",
         _ => string.Empty,
     };
 
@@ -39,6 +40,11 @@ public static class IecLiteral
     public static IecLiteralResult Parse(IecType type, string text)
     {
         string trimmed = (text ?? string.Empty).Trim();
+        if (type.IsEnum)
+        {
+            return ParseEnum(type, trimmed);
+        }
+
         if (type.Kind is not (IecTypeKind.Bool or IecTypeKind.Int or IecTypeKind.Bits or IecTypeKind.Real or IecTypeKind.Time))
         {
             return Invalid(type, trimmed);
@@ -122,7 +128,23 @@ public static class IecLiteral
         }
     }
 
-    /// <summary>A value in IEC notation: <c>TRUE</c>, <c>42</c>, <c>16#FF</c>, <c>1.5</c>, <c>T#2s300ms</c>. A point as decimal mark, whatever the culture.</summary>
+    /// <summary>
+    /// Plan 77: a value for an enumeration: the name of a member (<c>Red</c>, or <c>Color.Red</c> with the type in front, not case-sensitive) or a whole number in the
+    /// range of an <c>INT</c> (the value is kept as it is, also when no member has it).
+    /// </summary>
+    private static IecLiteralResult ParseEnum(IecType type, string text)
+    {
+        string name = text.StartsWith(type.Name + ".", StringComparison.OrdinalIgnoreCase) ? text[(type.Name.Length + 1)..] : text;
+        if (type.Members.FirstOrDefault(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } member)
+        {
+            return new IecLiteralResult(member.Value, null);
+        }
+
+        IecLiteralResult number = Parse(IecType.Int, text);
+        return number.Ok ? number : Invalid(type, text);
+    }
+
+    /// <summary>A value in IEC notation: <c>TRUE</c>, <c>42</c>, <c>16#FF</c>, <c>1.5</c>, <c>T#2s300ms</c>. A point as decimal mark, whatever the culture. An enumeration is shown by the name of the member (the number when no member has the value).</summary>
     public static string Format(IecType type, PlcValue value)
     {
         switch (type.Kind)
@@ -137,6 +159,8 @@ public static class IecLiteral
                 return FormatReal(type, value.D);
             case IecTypeKind.Int:
                 return value.I.ToString(CultureInfo.InvariantCulture);
+            case IecTypeKind.Enum:
+                return type.Members.FirstOrDefault(m => m.Value == value.I)?.Name ?? value.I.ToString(CultureInfo.InvariantCulture);
             default:
                 return "?";
         }

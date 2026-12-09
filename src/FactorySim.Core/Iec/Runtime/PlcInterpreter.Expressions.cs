@@ -15,7 +15,9 @@ internal sealed partial class PlcInterpreter
                     _ => throw new InvalidOperationException("constant of type " + constant.Value.GetType().Name),
                 };
             case BoundVariable variable:
-                return _values[variable.Slot.Index];
+                return Cell(variable.Slot);
+            case BoundAccess access:
+                return EvalAccess(access);
             case BoundConversion conversion:
                 return Convert(Eval(conversion.Operand), conversion.Operand.Type, conversion.Type);
             case BoundUnary unary:
@@ -24,9 +26,18 @@ internal sealed partial class PlcInterpreter
                 return EvalBinary(binary);
             case BoundCall call:
                 return EvalCall(call);
+            case BoundFunctionCall functionCall:
+                return EvalFunctionCall(functionCall);
             default:
                 throw new InvalidOperationException("the program has an invalid expression (" + expression.GetType().Name + ")");
         }
+    }
+
+    /// <summary>Plan 78: an element with a variable index, and/or a bit of a whole number.</summary>
+    private PlcValue EvalAccess(BoundAccess access)
+    {
+        PlcValue value = access.Indices.Count == 0 ? Cell(access.Slot) : AccessCell(access.Slot, access.Indices);
+        return access.Bit is { } bit ? PlcValue.Of(((value.I >> bit) & 1) != 0) : value;
     }
 
     private static PlcValue Round(IecType type, double value) => PlcValue.Of(type == IecType.Real ? (double)(float)value : value);
@@ -132,6 +143,64 @@ internal sealed partial class PlcInterpreter
         }
 
         throw new InvalidOperationException("operator " + op + " on " + operands.Name);
+    }
+
+    // ---------------------------------------------------------------- functions of the project (plan 77)
+
+    /// <summary>
+    /// The call of a function. The arguments are worked out first, in the frame of the caller (so <c>f(f(1))</c> and a call inside an argument are no problem);
+    /// then the function gets its own set of values, filled with its start values (it keeps nothing between calls), the arguments go into its parameters, and
+    /// its body runs on that set. The value is what the body left in the variable with the name of the function. A function never runs inside itself (a
+    /// recursion is an error of the binder), so one set of values per function is enough.
+    /// </summary>
+    private PlcValue EvalFunctionCall(BoundFunctionCall call)
+    {
+        BoundFunction function = call.Function;
+        var arguments = new PlcValue[call.Arguments.Count];
+        for (int i = 0; i < arguments.Length; i++)
+        {
+            if (call.Arguments[i] is { } argument)
+            {
+                arguments[i] = Eval(argument);
+            }
+        }
+
+        if (!_functionFrames.TryGetValue(function, out PlcValue[]? frame))
+        {
+            _functionFrames[function] = frame = new PlcValue[function.Slots.Count];
+        }
+
+        for (int i = function.ExternalCount; i < function.Slots.Count; i++)
+        {
+            frame[i] = PlcValue.FromInitial(function.Slots[i].Initial);
+        }
+
+        for (int i = 0; i < arguments.Length; i++)
+        {
+            if (call.Arguments[i] is not null)
+            {
+                frame[function.Parameters[i].Index] = arguments[i];
+            }
+        }
+
+        PlcValue[] outerFrame = _frame;
+        int outerBase = _base;
+        string outerPou = _pou;
+        _frame = frame;
+        _base = 0;
+        _pou = function.Name;
+        try
+        {
+            Execute(function.Body);
+        }
+        finally
+        {
+            _frame = outerFrame;
+            _base = outerBase;
+            _pou = outerPou;
+        }
+
+        return frame[function.Result.Index];
     }
 
     // ---------------------------------------------------------------- standard functions

@@ -1,9 +1,11 @@
 namespace FactorySim.Core.Plc.TestPlc;
 
 /// <summary>
-/// The scan of the sorter in <c>tools/fake_plc/fake_plc.py</c>, line for line: start/stop latch, push high boxes
+/// The scan of the sorter in <c>tools/fake_plc/fake_plc.py</c>: start/stop latch, push high boxes
 /// aside, a 3 s watchdog on the pusher that only runs while the simulation runs. The offsets are those of the
-/// MVP scene (<c>tagmap.json</c>).
+/// MVP scene (<c>tagmap.json</c>). One thing differs from the Python text since plan 79: the watchdog trips when the
+/// time is at least 3 s, counted in whole milliseconds, like the timer <c>TON</c> of the built-in PLC in
+/// <c>codesys/acceptatie/PLC_PRG.st</c> (a test runs both next to each other). With real time the difference is not visible.
 /// </summary>
 public sealed class SorterProgram
 {
@@ -64,7 +66,7 @@ public sealed class SorterProgram
             {
                 _pushStarted = now;
             }
-            else if (now - _pushStarted > PushTimeoutSeconds)
+            else if (WholeMilliseconds(now - _pushStarted.Value) >= (long)(PushTimeoutSeconds * 1000.0))
             {
                 Fault = true;
                 Step = 0;
@@ -83,4 +85,7 @@ public sealed class SorterProgram
         outputs[RunLampOutput] = Run;
         return outputs;
     }
+
+    /// <summary>Whole milliseconds in <paramref name="seconds"/>, rounded down; the small margin keeps 3.0 s that is stored as 2.9999999999999996 at 3000.</summary>
+    private static long WholeMilliseconds(double seconds) => (long)Math.Floor(seconds * 1000.0 + 1e-6);
 }

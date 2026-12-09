@@ -50,12 +50,29 @@ public readonly record struct PlcFileCheck(PlcFileStatus Status, PlcProjectExcep
 /// is <c>&lt;folder&gt;/&lt;name&gt;.fsplc.json</c> (also for an old <c>.fslevel.json</c>); the scene file has no field for it and never
 /// changes because of it. The file is JSON with the format name <c>factorysim-plc</c>: the POUs (name, kind, language, declaration, body)
 /// and the I/O variables of the last <em>Laden</em> (<see cref="PlcProject.LoadedIo"/>), so a later session can show what the scene
-/// changed. Version 1; a file with a higher version is refused.
+/// changed. Version 1 is the format of a project of programs only; a project with a function block (plan 76) is written as version 2, and one with
+/// a function or a data type (plan 77, which also has the <c>returnType</c> of a function) as version 3, and one with a list of global variables (plan 78, kind
+/// <c>globalList</c>) as version 4, so a version of the app that reads less says that the file is from a newer version, not that it is not a program. The default
+/// list <c>Globaal</c> is not written as long as nothing is declared in it (<see cref="PlcProject.IsEmptyDefaultGlobalList"/>): a project without variables of its
+/// own is written exactly as it was before the lists existed. An array needs nothing in the file; it is part of the text of a declaration. A file with a version higher than <see cref="MaxVersion"/> is refused.
 /// </summary>
 public static class PlcProjectFile
 {
     public const string Format = "factorysim-plc";
     public const int Version = 1;
+
+    /// <summary>The version of a file with a function block in it (plan 76). A project of programs only is still written as <see cref="Version"/>.</summary>
+    public const int VersionWithBlocks = 2;
+
+    /// <summary>The version of a file with a function or a data type in it (plan 77).</summary>
+    public const int VersionWithFunctions = 3;
+
+    /// <summary>The version of a file with a list of global variables in it (plan 78).</summary>
+    public const int VersionWithGlobalLists = 4;
+
+    /// <summary>The highest version this app reads.</summary>
+    public const int MaxVersion = VersionWithGlobalLists;
+
     public const string Extension = ".fsplc.json";
 
     public const string ReasonNotJson = "plcfile.reason.notjson";
@@ -89,11 +106,18 @@ public static class PlcProjectFile
     {
         var file = new FileDto(
             Format,
-            Version,
-            project.Pous.Select(pou => new PouDto(pou.Name, pou.Kind, pou.Language, pou.Declaration, pou.Body)).ToArray(),
+            VersionOf(project),
+            project.Pous.Where(pou => !PlcProject.IsEmptyDefaultGlobalList(pou)).Select(pou => new PouDto(pou.Name, pou.Kind, pou.Language, pou.Declaration, pou.Body, pou.ReturnType.Length > 0 ? pou.ReturnType : null)).ToArray(),
             project.LoadedIo?.Select(ToDto).ToArray());
         return JsonSerializer.Serialize(file, Options) + "\n";
     }
+
+    /// <summary>The version a project is written as: the lowest one that holds everything in it.</summary>
+    private static int VersionOf(PlcProject project) =>
+        project.Pous.Any(pou => pou.Kind == PlcPouKind.GlobalList && !PlcProject.IsEmptyDefaultGlobalList(pou)) ? VersionWithGlobalLists
+        : project.Pous.Any(pou => pou.Kind is PlcPouKind.Function or PlcPouKind.DataType) ? VersionWithFunctions
+        : project.Pous.Any(pou => pou.Kind == PlcPouKind.FunctionBlock) ? VersionWithBlocks
+        : Version;
 
     /// <summary>Reads a program; throws a <see cref="PlcProjectException"/> that says what is wrong.</summary>
     public static PlcProject FromJson(string json)
@@ -113,11 +137,11 @@ public static class PlcProjectFile
             throw new PlcProjectException(ReasonNotProgram, $"This is not a {AppInfo.Name} program file.");
         }
 
-        if (file.Version > Version)
+        if (file.Version > MaxVersion)
         {
             throw new PlcProjectException(
-                ReasonNewer, $"This program was saved by a newer version (format {file.Version}); this app reads up to {Version}.",
-                new object?[] { file.Version, Version });
+                ReasonNewer, $"This program was saved by a newer version (format {file.Version}); this app reads up to {MaxVersion}.",
+                new object?[] { file.Version, MaxVersion });
         }
 
         var pous = new List<PlcPou>();
@@ -133,10 +157,10 @@ public static class PlcProjectFile
                 throw new PlcProjectException(ReasonNoKind, $"POU '{dto.Name}' has no kind or no language.", new object?[] { dto.Name });
             }
 
-            pous.Add(new PlcPou(dto.Name, dto.Kind.Value, dto.Language.Value, dto.Declaration ?? string.Empty, dto.Body ?? string.Empty));
+            pous.Add(new PlcPou(dto.Name, dto.Kind.Value, dto.Language.Value, dto.Declaration ?? string.Empty, dto.Body ?? string.Empty, dto.ReturnType ?? string.Empty));
         }
 
-        if (!pous.Any(pou => pou.Name == PlcProject.MainName))
+        if (!pous.Any(pou => pou.Name == PlcProject.MainName && pou.Kind == PlcPouKind.Program))
         {
             throw new PlcProjectException(ReasonNoMain, $"The program has no POU named {PlcProject.MainName}.", new object?[] { PlcProject.MainName });
         }
@@ -273,7 +297,7 @@ public static class PlcProjectFile
 
     private sealed record FileDto(string? Format, int Version, PouDto[]? Pous, IoDto[]? Io);
 
-    private sealed record PouDto(string? Name, PlcPouKind? Kind, PlcLanguage? Language, string? Declaration, string? Body);
+    private sealed record PouDto(string? Name, PlcPouKind? Kind, PlcLanguage? Language, string? Declaration, string? Body, string? ReturnType = null);
 
     private sealed record IoDto(
         string? Gvl, string? Name, string? Type, bool IsInput, TagMapEntry? Tag, string? ItemId, string? Part, string? Signal, string? AssetName, string? Error);

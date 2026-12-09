@@ -29,6 +29,15 @@ internal sealed partial class PouBinder
 
         switch (TypeRules.Classify(expression.Type, target))
         {
+            case ConversionKind.Forbidden when expression.Type.IsEnum || target.IsEnum:
+                Report(IecCodes.EnumMismatch, expression.Origin, expression.Type.Name, target.Name, EnumExample(target.IsEnum ? target : expression.Type));
+                return new BoundInvalid(expression.Origin);
+            case ConversionKind.Forbidden when expression.Type.IsArray || target.IsArray:
+                Report(IecCodes.ArrayTypeMismatch, expression.Origin, expression.Type.Name, target.Name);
+                return new BoundInvalid(expression.Origin);
+            case ConversionKind.Forbidden when expression.Type.IsStruct || target.IsStruct:
+                Report(IecCodes.StructTypeMismatch, expression.Origin, expression.Type.Name, target.Name);
+                return new BoundInvalid(expression.Origin);
             case ConversionKind.Forbidden:
                 Report(IecCodes.NotConvertible, expression.Origin, expression.Type.Name, target.Name, TypeRules.ConversionFunction(expression.Type, target));
                 return new BoundInvalid(expression.Origin);
@@ -43,6 +52,24 @@ internal sealed partial class PouBinder
     private BoundExpression ConvertLiteral(BoundConstant literal, IecType target, bool warn)
     {
         IecOrigin origin = literal.Origin;
+        if (target.IsEnum)
+        {
+            Report(IecCodes.EnumMismatch, origin, literal.Type.Name, target.Name, EnumExample(target));
+            return new BoundInvalid(origin);
+        }
+
+        if (target.IsStruct)
+        {
+            Report(IecCodes.StructTypeMismatch, origin, literal.Type.Name, target.Name);
+            return new BoundInvalid(origin);
+        }
+
+        if (target.IsArray)
+        {
+            Report(IecCodes.ArrayTypeMismatch, origin, literal.Type.Name, target.Name);
+            return new BoundInvalid(origin);
+        }
+
         if (target.Kind is IecTypeKind.Bool or IecTypeKind.Time)
         {
             Report(IecCodes.NotConvertible, origin, literal.Type.Name, target.Name, TypeRules.ConversionFunction(literal.Type, target));

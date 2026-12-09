@@ -17,8 +17,9 @@ public class GlobalBinderTests
 
     [Theory]
     [InlineData("VAR_GLOBAL g : STRING; END_VAR", IecCodes.NotPlanned)]
-    [InlineData("VAR_GLOBAL g : ARRAY[0..2] OF INT; END_VAR", IecCodes.NotYetSupported)]
-    [InlineData("VAR_GLOBAL g : TON; END_VAR", IecCodes.StandardBlockLater)]
+    [InlineData("VAR_GLOBAL g : ARRAY[0..2] OF STRING; END_VAR", IecCodes.NotPlanned)]
+    [InlineData("VAR_GLOBAL g : TON; END_VAR", IecCodes.NotYetSupported)]        // plan 79: TON is built in, but an instance in a list of global variables is not supported (as for a block of the project)
+    [InlineData("VAR_GLOBAL g : RTC; END_VAR", IecCodes.StandardBlockLater)]
     [InlineData("VAR_GLOBAL g : NoSuchType; END_VAR", IecCodes.UnknownType)]
     public void A_global_of_a_type_that_is_not_supported_is_an_error_where_it_is_declared(string global, string code)
     {

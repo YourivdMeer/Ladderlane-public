@@ -118,12 +118,12 @@ public class PlcProjectFileTests : IDisposable
     [Fact]
     public void A_newer_version_is_refused_and_the_message_names_both_versions()
     {
-        string text = PlcProjectFile.ToJson(Typed()).Replace("\"version\": 1", "\"version\": 2", StringComparison.Ordinal);
+        string text = PlcProjectFile.ToJson(Typed()).Replace("\"version\": 1", "\"version\": 5", StringComparison.Ordinal);
 
         PlcProjectException error = Assert.Throws<PlcProjectException>(() => PlcProjectFile.FromJson(text));
 
         Assert.Equal(PlcProjectFile.ReasonNewer, error.Key);
-        Assert.Equal(new object?[] { 2, 1 }, error.Args);              // the file's version and the version this app reads
+        Assert.Equal(new object?[] { 5, 4 }, error.Args);              // the file's version and the highest version this app reads (4 since plan 78)
         Assert.Contains("newer", error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -181,7 +181,7 @@ public class PlcProjectFileTests : IDisposable
         {
             Assert.Throws<PlcProjectException>(() => PlcProjectFile.FromJson("{ not json")),
             Assert.Throws<PlcProjectException>(() => PlcProjectFile.FromJson("null")),
-            Assert.Throws<PlcProjectException>(() => PlcProjectFile.FromJson(PlcProjectFile.ToJson(Typed()).Replace("\"version\": 1", "\"version\": 3", StringComparison.Ordinal))),
+            Assert.Throws<PlcProjectException>(() => PlcProjectFile.FromJson(PlcProjectFile.ToJson(Typed()).Replace("\"version\": 1", "\"version\": 5", StringComparison.Ordinal))),
             Assert.Throws<PlcProjectException>(() => PlcProjectFile.FromJson(PlcProjectFile.ToJson(Typed()).Replace("\"PLC_PRG\"", "\"X\"", StringComparison.Ordinal))),
             Assert.Throws<PlcProjectException>(() => PlcProjectFile.FromJson(
                 """{ "format": "factorysim-plc", "version": 1, "pous": [ { "name": "PLC_PRG" } ] }""")),

@@ -4,6 +4,9 @@
 # Scripts that bash runs keep LF on every pc.
 *.sh text eol=lf
 
+# Batch files go to Windows users as they are: CR LF in every checkout (plan 84).
+*.bat text eol=crlf
+
 # Binary: never touch line endings, never diff as text.
 *.glb binary
 *.blend binary

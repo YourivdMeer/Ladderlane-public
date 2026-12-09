@@ -140,7 +140,7 @@ public class AppNameTests
     public void Public_files_call_the_app_by_its_name(string file, string? aboutTheOldName = null)
     {
         var kept = new Regex(
-            @"FactorySim\.(App|Core)(\.\w+)*|FactorySim\.sln|X-FactorySim-Token|factorysim-(scene|level|block|catalog|plc)"
+            @"FactorySim\.(App|Core)(\.\w+)*|FactorySim\.sln|X-FactorySim-Token|factorysim-(scene|level|block|catalog|plc|assignment)"
             + "|factorysim-regress|factorysim_assets|FactorySim_Assets|FACTORYSIM_SHEETS_VS_CATALOGUE");
 
         var old = File.ReadAllLines(Path.Combine(RepoRoot, file))

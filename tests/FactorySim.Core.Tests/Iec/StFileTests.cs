@@ -12,7 +12,7 @@ namespace FactorySim.Core.Tests.Iec;
 /// </summary>
 public class StFileTests
 {
-    private const string Sorter = "src/FactorySim.App/plc/voorbeelden/sorteren.st";
+    private const string Sorter = "src/FactorySim.App/plc/voorbeelden/nl/sorteren.st";
 
     private static readonly AssetCatalog Catalog =
         AssetCatalog.FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "catalog.json")));
@@ -151,9 +151,8 @@ public class StFileTests
         var project = new PlcProject();
         project.Main.Declaration = content.Declaration;
         project.Main.Body = content.Body;
-        // The only thing the built-in PLC cannot do yet is the timer TON of the supervision (a standard block, later).
-        IecDiagnostic only = Assert.Single(PlcCheck.Run(project, MvpSymbols()).Where(d => d.Severity == IecSeverity.Error));
-        Assert.Equal(IecCodes.StandardBlockLater, only.Code);
+        // Plan 79: the timer TON of the supervision is a standard block of the built-in PLC, so the program compiles without an error.
+        Assert.Empty(PlcCheck.Run(project, MvpSymbols()).Where(d => d.Severity == IecSeverity.Error));
     }
 
     [Fact]
@@ -265,6 +264,21 @@ public class StFileTests
         PlcProjectException withProgram = Assert.Throws<PlcProjectException>(() => StFile.Import(
             "PROGRAM A\nVAR\nEND_VAR\nx := 1;\nEND_PROGRAM\nFUNCTION Dubbel : INT\nEND_FUNCTION\n"));
         Assert.Equal(StFile.ReasonSeveral, withProgram.Key);
+    }
+
+    [Fact]
+    public void A_file_with_only_a_function_or_a_data_type_is_refused_and_named_and_does_not_crash()
+    {
+        PlcProjectException function = Assert.Throws<PlcProjectException>(() => StFile.Import("FUNCTION Dubbel : INT\nVAR_INPUT x : INT; END_VAR\nDubbel := x * 2;\nEND_FUNCTION\n"));
+        Assert.Equal(StFile.ReasonSeveral, function.Key);
+        Assert.Equal(new object?[] { "FUNCTION Dubbel" }, function.Args);
+
+        PlcProjectException types = Assert.Throws<PlcProjectException>(() => StFile.Import("TYPE Kleur : (Rood, Groen); END_TYPE\n"));
+        Assert.Equal(StFile.ReasonSeveral, types.Key);
+        Assert.Equal(new object?[] { "TYPE Kleur" }, types.Args);
+
+        PlcProjectException empty = Assert.Throws<PlcProjectException>(() => StFile.Import("TYPE END_TYPE\n"));
+        Assert.Equal(StFile.ReasonSeveral, empty.Key);
     }
 
     [Fact]

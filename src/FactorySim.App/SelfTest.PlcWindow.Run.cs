@@ -26,7 +26,7 @@ public partial class SelfTest
 
     private static (string Declaration, string Body) PlcWinSorter()
     {
-        string text = System.IO.File.ReadAllText(System.IO.Path.Combine(ProjectSettings.GlobalizePath("res://"), "plc", "voorbeelden", "sorteren.st"));
+        string text = System.IO.File.ReadAllText(System.IO.Path.Combine(ProjectSettings.GlobalizePath("res://"), "plc", "voorbeelden", "nl", "sorteren.st"));
         int start = text.IndexOf("\nVAR", StringComparison.Ordinal) + 1;
         int end = text.IndexOf("END_VAR", StringComparison.Ordinal) + "END_VAR".Length;
         return (text[start..end], text[end..].Trim('\r', '\n'));

@@ -26,7 +26,7 @@ public class ProductionStatsTests
         for (int i = 1; i <= 40; i++)
         {
             time = Run(stats, time, i * 3.0);
-            stats.Removed("End", time - 5.0, time);
+            stats.Removed("End", time - 5.0, time, ItemClass.Low);
         }
 
         RemoverStats end = stats.Remover("End")!;
@@ -45,7 +45,7 @@ public class ProductionStatsTests
         for (int i = 1; i <= 30; i++)
         {
             time = Run(stats, time, i * 2.0);       // 30 per minute for the first minute
-            stats.Removed("End", double.NaN, time);
+            stats.Removed("End", double.NaN, time, ItemClass.Low);
         }
 
         time = Run(stats, time, 120.0);             // then nothing for a minute
@@ -57,7 +57,7 @@ public class ProductionStatsTests
         for (int i = 1; i <= 6; i++)
         {
             time = Run(stats, time, 120.0 + i * 5.0);
-            stats.Removed("End", double.NaN, time);
+            stats.Removed("End", double.NaN, time, ItemClass.Low);
         }
 
         // 6 items in the last 60 s.
@@ -73,7 +73,7 @@ public class ProductionStatsTests
         for (int i = 1; i <= 5; i++)
         {
             time = Run(stats, time, i * 2.0);
-            stats.Removed("End", double.NaN, time);
+            stats.Removed("End", double.NaN, time, ItemClass.Low);
         }
 
         // 5 items in 10 s is 30 per minute, not 5.
@@ -110,9 +110,9 @@ public class ProductionStatsTests
     public void Lead_time_is_from_spawn_to_removal()
     {
         var stats = new ProductionStats();
-        stats.Removed("End", 1.0, 7.0);
-        stats.Removed("End", 2.0, 10.0);
-        stats.Removed("End", 3.0, 10.0);
+        stats.Removed("End", 1.0, 7.0, ItemClass.Low);
+        stats.Removed("End", 2.0, 10.0, ItemClass.Low);
+        stats.Removed("End", 3.0, 10.0, ItemClass.Low);
 
         RemoverStats end = stats.Remover("End")!;
         Assert.Equal(3, end.LeadTimeCount);
@@ -125,9 +125,9 @@ public class ProductionStatsTests
     public void An_item_without_a_spawn_time_counts_but_has_no_lead_time()
     {
         var stats = new ProductionStats();
-        stats.Removed("End", 2.0, 6.0);
-        stats.Removed("End", double.NaN, 8.0);
-        stats.Removed("End", -1.0, 9.0);
+        stats.Removed("End", 2.0, 6.0, ItemClass.Low);
+        stats.Removed("End", double.NaN, 8.0, ItemClass.Low);
+        stats.Removed("End", -1.0, 9.0, ItemClass.Low);
 
         RemoverStats end = stats.Remover("End")!;
         Assert.Equal(3, end.Count);
@@ -158,8 +158,8 @@ public class ProductionStatsTests
         var stats = new ProductionStats();
         stats.AddRemover("End");
         stats.AddRemover("Lane");
-        stats.Removed("Lane", double.NaN, 1.0);
-        stats.Removed("Other", double.NaN, 1.0);
+        stats.Removed("Lane", double.NaN, 1.0, ItemClass.Low);
+        stats.Removed("Other", double.NaN, 1.0, ItemClass.Low);
         stats.AddRemover("End");
 
         Assert.Equal(new[] { "End", "Lane", "Other" }, stats.Removers.Select(r => r.Name));
@@ -172,8 +172,8 @@ public class ProductionStatsTests
         stats.Emitted("Emitter", 1.0);
         stats.Emitted("Emitter", 2.0);
         stats.Emitted("Pallets", 2.0);
-        stats.Removed("End", double.NaN, 5.0);
-        stats.Removed("Lane", double.NaN, 6.0);
+        stats.Removed("End", double.NaN, 5.0, ItemClass.Low);
+        stats.Removed("Lane", double.NaN, 6.0, ItemClass.Low);
         stats.Fallen(7.0);
 
         Assert.Equal(3, stats.EmittedCount);
@@ -188,7 +188,7 @@ public class ProductionStatsTests
         stats.AddRemover("End");
         double time = Run(stats, 0.0, 10.0);
         stats.Emitted("Emitter", time);
-        stats.Removed("End", 1.0, time);
+        stats.Removed("End", 1.0, time, ItemClass.Low);
         stats.Fallen(time);
 
         stats.Reset();
@@ -203,7 +203,7 @@ public class ProductionStatsTests
 
         // The window starts again too.
         time = Run(stats, 0.0, 6.0);
-        stats.Removed("End", double.NaN, time);
+        stats.Removed("End", double.NaN, time, ItemClass.Low);
         Assert.Equal(10.0, stats.Remover("End")!.PerMinuteWindow, 6);
     }
 
@@ -215,7 +215,7 @@ public class ProductionStatsTests
         stats.AddRemover("Lane");
         double time = Run(stats, 0.0, 60.0, t => t <= 15.0);
         stats.Emitted("Emitter", 1.0);
-        stats.Removed("End", 1.0, 7.5);
+        stats.Removed("End", 1.0, 7.5, ItemClass.Low);
 
         string[] lines = stats.ToCsv().TrimEnd('\n').Split('\n');
 
@@ -226,5 +226,74 @@ public class ProductionStatsTests
         Assert.Equal("actuator;Conveyor;;;;;;;15.000;25.0", lines[4]);
         Assert.Equal(5, lines.Length);
         Assert.True(time > 59.9);
+    }
+
+    [Fact]
+    public void Every_removed_item_is_counted_under_its_kind_and_the_kinds_add_up_to_the_count()
+    {
+        var stats = new ProductionStats();
+        stats.Removed("End", 1.0, 5.0, ItemClass.Low);
+        stats.Removed("End", 1.0, 6.0, ItemClass.Low);
+        stats.Removed("End", 1.0, 7.0, ItemClass.High);
+        stats.Removed("End", 1.0, 8.0, ItemClass.Other);
+        stats.Removed("Lane", 1.0, 9.0, ItemClass.High);
+
+        RemoverStats end = stats.Remover("End")!;
+        Assert.Equal((4, 2, 1, 1), (end.Count, end.Low, end.High, end.Other));
+        Assert.Equal(end.Count, end.Low + end.High + end.Other);
+
+        RemoverStats lane = stats.Remover("Lane")!;
+        Assert.Equal((1, 0, 1, 0), (lane.Count, lane.Low, lane.High, lane.Other));
+
+        RemoverStats total = stats.Total;
+        Assert.Equal((5, 2, 2, 1), (total.Count, total.Low, total.High, total.Other));
+    }
+
+    [Fact]
+    public void A_known_remover_without_items_has_zero_in_every_kind()
+    {
+        var stats = new ProductionStats();
+        stats.AddRemover("End");
+
+        RemoverStats end = stats.Remover("End")!;
+        Assert.Equal((0, 0, 0, 0), (end.Count, end.Low, end.High, end.Other));
+    }
+
+    [Fact]
+    public void Reset_clears_the_counts_per_kind()
+    {
+        var stats = new ProductionStats();
+        stats.Removed("End", 1.0, 5.0, ItemClass.High);
+        stats.Reset();
+        stats.Removed("End", 1.0, 5.0, ItemClass.Low);
+
+        RemoverStats end = stats.Remover("End")!;
+        Assert.Equal((1, 1, 0, 0), (end.Count, end.Low, end.High, end.Other));
+    }
+
+    [Fact]
+    public void Only_the_two_standard_boxes_have_a_height_kind()
+    {
+        Assert.Equal(ItemClass.Low, ItemClasses.Of(BoxKind.Low, isStandardBox: true));
+        Assert.Equal(ItemClass.High, ItemClasses.Of(BoxKind.High, isStandardBox: true));
+
+        // A pallet or any other library item is "other", whatever its (unused) box kind says.
+        Assert.Equal(ItemClass.Other, ItemClasses.Of(BoxKind.Low, isStandardBox: false));
+        Assert.Equal(ItemClass.Other, ItemClasses.Of(BoxKind.High, isStandardBox: false));
+    }
+
+    [Fact]
+    public void An_item_class_has_a_lowercase_name_that_reads_back()
+    {
+        Assert.Equal(new[] { "low", "high", "other" }, Enum.GetValues<ItemClass>().Select(ItemClasses.Name));
+        foreach (ItemClass kind in Enum.GetValues<ItemClass>())
+        {
+            Assert.True(ItemClasses.TryParse(ItemClasses.Name(kind), out ItemClass back));
+            Assert.Equal(kind, back);
+        }
+
+        Assert.False(ItemClasses.TryParse("tall", out _));
+        Assert.False(ItemClasses.TryParse("Low", out _));
+        Assert.False(ItemClasses.TryParse(null, out _));
     }
 }

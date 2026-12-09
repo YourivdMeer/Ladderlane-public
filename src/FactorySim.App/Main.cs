@@ -96,7 +96,9 @@ public partial class Main : Node3D
     {
         // Main keeps exchanging tags while the simulation is paused; only the world stops.
         ProcessMode = ProcessModeEnum.Always;
-        bool selfTest = SelfTest.ParseArguments(OS.GetCmdlineUserArgs()) is not null;
+        // Plan 84: a grading run (--grade) is not the teacher's own session: like a self-test it leaves the user folder alone.
+        bool selfTest = SelfTest.ParseArguments(OS.GetCmdlineUserArgs()) is not null
+            || FactorySim.Core.Assignments.GradeArguments.Requested(OS.GetCmdlineUserArgs());
         InstallCrashHandlers(quiet: selfTest || Headless);
 
         try
@@ -118,7 +120,7 @@ public partial class Main : Node3D
             box.SpawnTime = _sim.SimTime;
             _stats.Emitted(emitter, _sim.SimTime);
         };
-        _view.ItemRemoved += (remover, box) => _stats.Removed(remover, box.SpawnTime, _sim.SimTime);
+        _view.ItemRemoved += (remover, box) => _stats.Removed(remover, box.SpawnTime, _sim.SimTime, ItemClasses.Of(box.Kind, box.IsStandardBox));
 
         // Plan 15: --scene= goes first, then the scene of the last session, then the MVP scene.
         LoadSettings(selfTest);
@@ -224,6 +226,7 @@ public partial class Main : Node3D
 
         SetUpWelcome();
         StartSelfTestIfRequested(editor);
+        StartGradeIfRequested();
     }
 
     public override void _PhysicsProcess(double delta)
@@ -319,6 +322,7 @@ public partial class Main : Node3D
             CountFallen();
             _stats.Tick(_sim.SimTime, _sim.SimTime - timeBefore,
                 _view.Actuators.Select(actuator => (actuator.Tag, _tags.GetActuator(actuator.Tag))));
+            NeverWatch?.Observe(_sim.SimTime, IsTagOn);      // plan 84: after the PLC's outputs were latched, as the parts saw them
         }
     }
 
@@ -339,6 +343,7 @@ public partial class Main : Node3D
     public void ResetStats()
     {
         _stats.Reset();
+        NeverWatch?.Reset();
         foreach ((string name, _) in _view.Removers)
         {
             _stats.AddRemover(name);
@@ -530,14 +535,7 @@ public partial class Main : Node3D
     /// Engine.TimeScale alone keeps the ticks per real second and makes each step longer (measured, see
     /// TROUBLESHOOTING.md). Scaling the tick rate along keeps every step at 1/120 s of simulation time.
     /// </summary>
-    private void ApplyTimeScale(double scale)
-    {
-        Engine.TimeScale = scale;
-        Engine.PhysicsTicksPerSecond = (int)Math.Round(_baseTicksPerSecond * scale);
-        Engine.MaxPhysicsStepsPerFrame = scale > 1.0
-            ? (int)Math.Ceiling(_baseMaxPhysicsSteps * scale)
-            : _baseMaxPhysicsSteps;
-    }
+    private void ApplyTimeScale(double scale) => SetEngineSpeed(scale);
 
     // ---------------------------------------------------------------- scenes
 

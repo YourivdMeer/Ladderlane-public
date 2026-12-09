@@ -11,6 +11,12 @@ public static class TypeRules
             return ConversionKind.Same;
         }
 
+        // An enumeration (plan 77) only goes into a whole number, as the INT it is stored as; nothing but its own members goes into it. A structure and an array go nowhere.
+        if (from.Kind is IecTypeKind.Enum or IecTypeKind.Struct or IecTypeKind.Array || to.Kind is IecTypeKind.Enum or IecTypeKind.Struct or IecTypeKind.Array)
+        {
+            return from.IsEnum && to.Kind == IecTypeKind.Int ? Classify(IecType.Int, to) : ConversionKind.Forbidden;
+        }
+
         if (from.Kind is IecTypeKind.Bool or IecTypeKind.Time || to.Kind is IecTypeKind.Bool or IecTypeKind.Time)
         {
             return from.Kind == to.Kind ? ConversionKind.Same : ConversionKind.Forbidden;

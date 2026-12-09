@@ -189,9 +189,22 @@ public partial class SelfTest
         // A program from a newer version is refused with its version in the message.
         File.WriteAllText(programFile, File.ReadAllText(programFile).Replace("\"version\": 1", "\"version\": 7", StringComparison.Ordinal));
         PlcWinCheck("a program from a newer version: the scene opens, the message names the version",
-            Editor.LoadFrom(PlcSaveSceneA) is null && Main.PlcFileNotice.Contains(T("plcfile.reason.newer", 7, 1), StringComparison.Ordinal) && !Main.PlcProject.HasProgram);
+            Editor.LoadFrom(PlcSaveSceneA) is null && Main.PlcFileNotice.Contains(T("plcfile.reason.newer", 7, PlcProjectFile.MaxVersion), StringComparison.Ordinal) && !Main.PlcProject.HasProgram);
         PlcWinCheck("... and saving over it asks first, too", Editor.SaveTo(PlcSaveSceneA) is not null);
         PlcWinCheck("a scene with a program that is fine has no message", Editor.LoadFrom(PlcSaveSceneEmpty) is null && Main.PlcFileNotice.Length == 0);
+
+        // Plan 78: a program file made by hand with a list of global variables and an array opens like any other; the window has a tab for each unit.
+        string newer = File.ReadAllText(programFile);
+        File.WriteAllText(
+            programFile,
+            "{ \"format\": \"factorysim-plc\", \"version\": 4, \"pous\": ["
+            + "{ \"name\": \"PLC_PRG\", \"kind\": \"program\", \"language\": \"st\", \"declaration\": \"VAR\\n  a : ARRAY [0..2] OF INT := [1, 2, 3];\\n  n : INT;\\nEND_VAR\", \"body\": \"n := a[2] + Motor.nSpeed;\" },"
+            + "{ \"name\": \"Motor\", \"kind\": \"globalList\", \"language\": \"st\", \"declaration\": \"VAR_GLOBAL\\n  nSpeed : INT := 40;\\nEND_VAR\", \"body\": \"\" } ] }");
+        PlcWinCheck("a program file with a list of global variables and an array opens without a message and the window has a tab for each unit",
+            Editor.LoadFrom(PlcSaveSceneA) is null && Main.PlcFileNotice.Length == 0 && Main.PlcProject.Pous.Count == 2 && ReferenceEquals(bench.Project, Main.PlcProject)
+            && bench.PouTabs.GetTabCount() == 2 && PlcCheck.Run(Main.PlcProject, System.Array.Empty<FactorySim.Core.Iec.ExternalSymbol>()).Count == 0);
+        File.WriteAllText(programFile, newer);
+        PlcWinCheck("... and the scene without a program opens again after it", Editor.LoadFrom(PlcSaveSceneEmpty) is null && Main.PlcProject.Pous.Count == 1);
         PlcWinGo(82, 3);
     }
 

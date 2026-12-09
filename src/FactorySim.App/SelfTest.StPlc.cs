@@ -15,7 +15,7 @@ namespace FactorySim.App;
 /// </summary>
 public partial class SelfTest
 {
-    public const string DefaultStPlcPath = "res://plc/voorbeelden/sorteren.st";
+    public const string DefaultStPlcPath = "res://plc/voorbeelden/nl/sorteren.st";      // self-tests run in Dutch
 
     private const int StPauseTicks = 120;       // 1 s at 120 ticks per second
     private const int StDrainTicks = 1200;
@@ -56,34 +56,71 @@ public partial class SelfTest
     /// <summary>Reads, parses and binds the file on the I/O variables of the scene, and starts it as the built-in PLC.</summary>
     private void StartStPlc()
     {
-        using FileAccess? file = FileAccess.Open(StPlcPath, FileAccess.ModeFlags.Read);
-        if (file is null)
+        if (!StartStPlcFrom(StPlcPath, "ST PLC"))
         {
-            _stpError = $"cannot read {StPlcPath}";
-            GD.PrintErr($"SELFTEST ST PLC: {_stpError}");
-            return;
+            _stpError ??= "the program has errors";
+        }
+    }
+
+    /// <summary>
+    /// The text of an ST file. A path that starts with res:// or user:// goes through Godot; any other path is read from the disk, relative to the working
+    /// folder and, when it is not there, relative to the root of the repository (two levels above the Godot project).
+    /// </summary>
+    private static string? ReadStText(string? path)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            return null;
+        }
+
+        if (path.StartsWith("res://", StringComparison.Ordinal) || path.StartsWith("user://", StringComparison.Ordinal))
+        {
+            using FileAccess? file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
+            return file?.GetAsText();
+        }
+
+        string full = System.IO.Path.GetFullPath(path);
+        if (!System.IO.File.Exists(full))
+        {
+            string project = ProjectSettings.GlobalizePath("res://");
+            full = System.IO.Path.GetFullPath(System.IO.Path.Combine(project, "..", "..", path));
+        }
+
+        return System.IO.File.Exists(full) ? System.IO.File.ReadAllText(full) : null;
+    }
+
+    /// <summary>Reads, parses and binds <paramref name="path"/> on the I/O variables of the scene and starts it as the built-in PLC; false when that failed (the reason is printed).</summary>
+    private bool StartStPlcFrom(string? path, string label)
+    {
+        string? text = ReadStText(path);
+        if (text is null)
+        {
+            _stpError = $"cannot read {path}";
+            GD.PrintErr($"SELFTEST {label}: {_stpError}");
+            return false;
         }
 
         var diagnostics = new List<IecDiagnostic>();
         IReadOnlyList<IoVariable> variables = IoVariables.Build(IoList.Build(Main.Scene, Main.Catalog, Main.TagMap.Entries));
         IReadOnlyList<ExternalSymbol> symbols = IoVariables.ToSymbols(variables, diagnostics);
-        StParseResult<StUnit> parsed = StParser.ParseUnit(file.GetAsText());
+        StParseResult<StUnit> parsed = StParser.ParseUnit(text);
         diagnostics.AddRange(parsed.Diagnostics);
         BindResult bound = IecBinder.Bind(parsed.Value, symbols);
         diagnostics.AddRange(bound.Diagnostics);
         foreach (IecDiagnostic diagnostic in diagnostics)
         {
-            GD.Print($"SELFTEST ST PLC message: {diagnostic.Code} {IecMessages.Text(diagnostic)}");
+            GD.Print($"SELFTEST {label} message: {diagnostic.Code} {IecMessages.Text(diagnostic)}");
         }
 
         if (bound.HasErrors || diagnostics.Exists(d => d.Severity == IecSeverity.Error))
         {
             _stpError = "the program has errors";
-            return;
+            return false;
         }
 
         Main.ConnectEmbeddedPlc(PlcProgram.From(bound));
-        GD.Print($"SELFTEST ST PLC: {StPlcPath} runs in the built-in PLC ({bound.Programs[0].Slots.Count} variables)");
+        GD.Print($"SELFTEST {label}: {path} runs in the built-in PLC ({bound.Programs[0].Slots.Count} variables)");
+        return true;
     }
 
     /// <summary>

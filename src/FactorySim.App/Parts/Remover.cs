@@ -57,17 +57,18 @@ public partial class Remover : Area3D
             return;
         }
 
-        if (!box.IsStandardBox)
+        // The class of an item is decided in one place (ItemClasses.Of), also by the production figures (plan 83).
+        switch (ItemClasses.Of(box.Kind, box.IsStandardBox))
         {
-            OtherCount++;
-        }
-        else if (box.Kind == BoxKind.High)
-        {
-            HighCount++;
-        }
-        else
-        {
-            LowCount++;
+            case ItemClass.Other:
+                OtherCount++;
+                break;
+            case ItemClass.High:
+                HighCount++;
+                break;
+            default:
+                LowCount++;
+                break;
         }
 
         ItemRemoved?.Invoke(box);

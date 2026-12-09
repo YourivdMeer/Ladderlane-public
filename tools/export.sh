@@ -55,6 +55,8 @@ find "$OUT" -mindepth 2 \( -iname "LICENSE.TXT" -o -iname "THIRD-PARTY-NOTICES.T
   cp "$f" "$OUT/dotnet-$(basename "$f")"
 done
 printf '@echo off\r\nrem Start %s with OpenGL, for graphics cards or drivers where the normal start fails.\r\nstart "" "%%~dp0%s.exe" --rendering-method gl_compatibility --rendering-driver opengl3 %%*\r\n' "$NAME" "$NAME" > "$OUT/$NAME (compatibiliteit).bat"
+# Plan 84: grading without a window. The batch file is stored with LF and must leave with CR LF, whatever this checkout has.
+sed 's/\r$//; s/$/\r/' tools/nakijken/Nakijken.bat > "$OUT/Nakijken.bat"
 
 echo "== zip"
 # Right after the export the virus scanner can still hold the exe; try a few times.

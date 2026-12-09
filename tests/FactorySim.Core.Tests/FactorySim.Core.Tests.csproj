@@ -32,6 +32,8 @@
     <!-- Plan 36: the language files. -->
     <Content Include="..\..\src\FactorySim.App\lang\*.json" LinkBase="lang" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\codesys\acceptatie\IO.gvl.st" Link="IO.gvl.st" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Plan 84: the test assignment and the programs of the grading run. -->
+    <Content Include="..\..\testdata\grade\**\*.json" LinkBase="grade" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

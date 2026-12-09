@@ -12,7 +12,7 @@ Dit is een lokale oefentool, geen product voor een fabrieksnetwerk. De regels hi
 - **CODESYS Control Win** luistert met het Modbus TCP Slave Device op de netwerkadapters van de pc. Sta in Windows Firewall geen toegang toe voor openbare netwerken en zet poort 502 nooit open naar buiten.
 - **Nooit koppelen aan een echte installatie.** De app is bedoeld voor een SoftPLC op dezelfde pc. Verbinden met een PLC die echte machines aanstuurt is buiten scope en gevaarlijk.
 - **OPC UA** (latere feature): anonieme toegang alleen op localhost; de security-instellingen van de runtime niet verder openzetten dan nodig.
-- **De ingebouwde PLC** (route C, [PLC.md](PLC.md)) opent geen poort en start geen thread: hij draait in de simulatie zelf. Het programma kan alleen de tags van de scène lezen en schrijven; het heeft geen toegang tot bestanden of het netwerk. De standaardfuncties (`ABS`, `LIMIT`, `SEL`, …) zijn eigen implementaties, zonder code of bibliotheken van een PLC-fabrikant.
+- **De ingebouwde PLC** (route C, [PLC.md](PLC.md)) opent geen poort en start geen thread: hij draait in de simulatie zelf. Het programma kan alleen de tags van de scène lezen en schrijven; het heeft geen toegang tot bestanden of het netwerk. De standaardfuncties (`ABS`, `LIMIT`, `SEL`, …) en de standaardblokken (`TON`, `TOF`, `TP`, `CTU`, `CTD`, `CTUD`, `R_TRIG`, `F_TRIG`, `SR`, `RS`) zijn eigen implementaties in C#, geschreven vanuit het gedrag dat ze moeten hebben, zonder code, tekst of bibliotheek van een PLC-fabrikant, uit de norm of van een derde; de beschrijvingen van de blokken in de app zijn eigen woorden.
 - Geen telemetrie, geen updates op de achtergrond, geen uitgaande verbindingen behalve de ingestelde PLC-link.
 
 ## Test-API

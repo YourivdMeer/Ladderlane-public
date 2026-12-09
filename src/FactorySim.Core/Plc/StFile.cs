@@ -92,12 +92,18 @@ public static class StFile
             throw new PlcProjectException(ReasonGlobal, "The file is a global variable list, not a program.");
         }
 
-        UnsupportedPou? unsupported = unit.Pous.OfType<UnsupportedPou>().FirstOrDefault();
-        if (unsupported is not null || unit.Pous.Count > 1)
+        // A function block (plan 76), a function and a data type (plan 77) are units of their own, but a file with one is still refused here: reading more than one unit is for plan 81.
+        PouNode? other = unit.Pous.FirstOrDefault(pou => pou is not Pou);
+        if (other is not null || unit.Pous.Count > 1)
         {
-            string what = unsupported is not null
-                ? unsupported.Construct + (unsupported.Name.Length > 0 ? " " + unsupported.Name : string.Empty)
-                : "PROGRAM " + unit.Pous[1].Name;
+            string what = other switch
+            {
+                UnsupportedPou unsupported => unsupported.Construct + (unsupported.Name.Length > 0 ? " " + unsupported.Name : string.Empty),
+                FunctionBlockPou block => "FUNCTION_BLOCK " + block.Name,
+                FunctionPou function => "FUNCTION " + function.Name,
+                TypePou types => types.Name.Length > 0 ? "TYPE " + types.Name : "TYPE",
+                _ => "PROGRAM " + unit.Pous[1].Name,
+            };
             throw new PlcProjectException(ReasonSeveral, $"The file has more than one unit ({what}); only one PROGRAM can go into {PlcProject.MainName}.", new object?[] { what });
         }
 

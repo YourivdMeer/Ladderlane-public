@@ -8,7 +8,7 @@ internal sealed partial class PouBinder
         IecOrigin origin = call.Origin;
         if (call.Target.Parts.Count == 1)
         {
-            if (UnsupportedConstructs.StandardBlocks.Contains(name))
+            if (StandardBlocks.NotAvailable.Contains(name))
             {
                 BindArgumentsOnly(call);
                 Report(IecCodes.StandardBlockLater, origin, name.ToUpperInvariant());
@@ -27,14 +27,36 @@ internal sealed partial class PouBinder
             }
         }
 
-        // A variable of a type that is not supported (an instance of a function block): its type was reported where it was declared.
+        // A variable of a type that is not supported: its type was reported where it was declared.
+        // An instance of a function block (of the project, or a standard block) is no value either; as a statement it is a call, which is bound elsewhere.
         VariableSlot? slot = FindSlot(call.Target);
+
+        // The name of a function block, not of an instance (plan 79: TON(IN := x) for tonPush(IN := x)): a block has to be declared first, and the instance is called.
+        if (slot is null && call.Target.Parts.Count == 1 && _blocks?.Find(name) is { } blockEntry)
+        {
+            BindArgumentsOnly(call);
+            Report(IecCodes.BlockNeedsInstance, origin, blockEntry.Name);
+            return new BoundInvalid(origin);
+        }
+
+        // A function of the project (plan 77). A variable of that name comes first, except the one a function has for its own value: that one is the function itself.
+        if (call.Target.Parts.Count == 1 && _blocks?.FindFunction(name) is { } projectFunction && (slot is null || slot == _result))
+        {
+            return BindFunctionCall(call, projectFunction);
+        }
+
         BindArgumentsOnly(call);
         if (slot is not null)
         {
-            _used.Add(slot.Index);
+            Use(slot);
             if (slot.Type.IsUnknown)
             {
+                return new BoundInvalid(origin);
+            }
+
+            if (slot.Type.IsBlock)
+            {
+                Report(IecCodes.BlockIsNoValue, origin, slot.FullName);
                 return new BoundInvalid(origin);
             }
         }

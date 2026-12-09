@@ -892,6 +892,110 @@ De items hebben dezelfde velden als in een scène (`asset`, `name`, `position`, 
 | `pous` | De POU's: `name`, `kind` (`program`), `language` (`st`), `declaration` (de `VAR`-blokken, zonder `PROGRAM`-regel) en `body`. `PLC_PRG` is er altijd; een naam komt hoogstens één keer voor (zonder verschil tussen hoofd- en kleine letters) |
 | `io` | Optioneel: de I/O-variabelen van de laatste *Laden*: lijst (`gvl`), `name`, `type`, `isInput`, de hele tag uit de tag map, `itemId`, `part`, `signal` en `assetName`. Het programmeervenster vergelijkt ze met de I/O van de scène nu, om te laten zien wat er veranderd is. Ontbreekt zolang er nog nooit is geladen |
 
+### Het opdrachtbestand (`.fsassignment.json`)
+
+Een scène kan een **opdracht** hebben: een tekst, een paar doelen en een of meer scenario's waarmee een programma wordt nagekeken. Ze staat in een eigen bestand naast de scène, met dezelfde naam: bij `lijn.fsscene.json` hoort `lijn.fsassignment.json`, ook bij een oud `.fslevel.json` en bij een naam met punten erin. Het scènebestand krijgt er geen veld voor en blijft op formaat 1; het opdrachtbestand bevat dus ook geen scène en geen programma. In deze versie schrijf je het bestand met de hand; een tabblad dat de doelen in de app toont en het nakijken van een map met programma's zonder venster komen als aparte stappen.
+
+```json
+{
+  "format": "factorysim-assignment",
+  "version": 1,
+  "title": "Sorteren op hoogte",
+  "text": "Duw de hoge dozen naar de zijbaan; de lage rijden door naar het eind.",
+  "goals": [
+    { "id": "low-at-end", "type": "removed", "text": "Minstens 15 lage dozen aan het eind",
+      "remover": "End remover", "kinds": ["low"], "min": 15 },
+    { "id": "no-high-at-end", "type": "wrong", "text": "Geen hoge doos aan het eind",
+      "remover": "End remover", "kinds": ["high"] },
+    { "id": "no-falls", "type": "fallen", "text": "Niets valt van de band" },
+    { "id": "speed", "type": "throughput", "text": "Minstens 12,5 dozen per minuut", "min": 12.5 },
+    { "id": "interlock", "type": "never", "text": "Band en pusher niet tegelijk", "tags": ["Conveyor", "Pusher"] }
+  ],
+  "practice": { "seed": 1, "duration": 120 },
+  "grading": [
+    { "seed": 7, "duration": 120 },
+    { "name": "Veel hoge dozen", "seed": 21, "duration": 90, "start": false }
+  ]
+}
+```
+
+| Veld | Betekenis |
+|------|-----------|
+| `format`, `version` | `factorysim-assignment` en 1. Een bestand met een ander formaat of een hogere versie wordt geweigerd, met een melding |
+| `title`, `text` | De titel (verplicht) en de opdrachttekst (mag leeg zijn) |
+| `goals` | De doelen, minstens één. Elk doel heeft een `id` (korte naam, uniek binnen de opdracht), een `type` en een `text`: één korte zin die de leerling leest |
+| `practice` | Het scenario waarmee de leerling oefent (verplicht) |
+| `grading` | Optioneel: de scenario's om na te kijken. Geef ze **andere seeds** dan `practice`: een programma dat de reeks van het oefenen uit het hoofd kent, faalt dan. Ontbreekt het veld, dan wordt `practice` nagekeken en zegt het rapport dat. Een lege lijst wordt geweigerd |
+
+**Een scenario** (`practice` en elk deel van `grading`):
+
+| Veld | Betekenis |
+|------|-----------|
+| `seed` | Een geheel getal van 1 tot en met 999, hetzelfde bereik als de instelling *seed* van een emitter: de reeks laag/hoog is voor een seed steeds dezelfde |
+| `duration` | Simulatietijd in seconden, meer dan 0 en hoogstens 3600 |
+| `start` | Optioneel, standaard `true`: de Start-knop van het vaste bedieningspaneel wordt na 1 s ingedrukt. Een scène zonder dat paneel heeft niets om in te drukken |
+| `name` | Optioneel: een naam voor het rapport; zonder naam heet het scenario "Scenario 1", "Scenario 2", ... naar zijn plaats in de lijst |
+
+**De soorten doelen.** Een doel is geslaagd in een scenario als het daar aan zijn eis voldoet; de opdracht is geslaagd als elk doel in elk scenario slaagt.
+
+| `type` | Velden | Geslaagd als |
+|--------|--------|--------------|
+| `removed` | `remover`, `kinds` (optioneel), `min` | De remover kreeg minstens `min` items van die soorten. Zonder `kinds` telt elke soort. `min` is een geheel getal van 1 of meer |
+| `wrong` | `remover`, `kinds`, `max` (standaard 0) | De remover kreeg hooguit `max` items van die soorten: de items die er niet horen. `kinds` is hier verplicht |
+| `fallen` | `max` (standaard 0) | Hooguit `max` items zijn van de lijn gevallen |
+| `throughput` | `min` | De doorvoer over de hele run is minstens `min` items per minuut: alle weggehaalde items door de simulatietijd. `min` mag een decimaal getal zijn |
+| `never` | `tags` (twee of meer) | In **elke tick** stond hooguit één van die tags aan. Met twee tags is dat "nooit allebei" (vooruit en achteruit van een band, of de twee spoelen van een bistabiele pusher); met meer tags "hooguit één tegelijk", zoals een vergrendeling werkt. De tags moeten aan/uit-tags zijn, geen tags met een geheel getal |
+
+**De soorten van een item** (`kinds`: `"low"`, `"high"`, `"other"`):
+
+- `low` en `high` zijn de twee standaarddozen (laag en hoog). Een remover telt ze zo.
+- `other` is al het andere, zoals een pallet. Ook een emitter die zo is ingesteld dat hij `box_low` of `box_high` als *item uit de library* op de band zet, geeft `other`: alleen de standaarddozen zonder eigen model zijn laag of hoog.
+- De remover wordt gevonden op de **naam** van het onderdeel in de scène (zoals in het tabblad *Cijfers*), hoofdlettergevoelig.
+
+**Wat de beoordelaar doet.** Na een run (of tijdens een run, voor een stand tot nu toe) krijgt de beoordelaar in Core de cijfers: per remover de aantallen per soort, het aantal gevallen items, de simulatietijd, wat er van de `never`-tags is gezien en de foutcode van de PLC. Hij geeft per doel geslaagd of niet, met een reden in gewone taal, bijvoorbeeld "Remover ‘End remover’ kreeg 3 hoge dozen; er mogen er hooguit 0 zijn." Tijdens een run staan sommige doelen al vast (een `removed` dat is gehaald, een `wrong`, `fallen` of `never` dat is overschreden) en zijn de andere nog bezig. Een PLC die in **FOUT** gaat (waakhond, deling door nul) laat alle doelen van dat scenario falen, met de code als reden. De redenen staan in de taalbestanden.
+
+**Controle bij het laden.** Een opdracht wordt bij het laden gelezen en naast de scène gelegd; een fout geeft een melding die het veld noemt (bijvoorbeeld `goals[2].min`), niet pas bij het nakijken:
+
+- een bestand dat geen JSON is, een ander formaat heeft of van een nieuwere versie is;
+- een veld dat deze versie niet kent: een typfout als `kind` voor `kinds` zou een doel stilletjes makkelijker maken, dus een onbekend veld wordt geweigerd. Opmerkingen en een komma achter het laatste item mogen wel;
+- een onbekend soort doel of item, twee doelen met dezelfde `id`, een telling die geen geheel getal is, minder dan twee tags bij `never`, een seed buiten 1 tot en met 999 of een duur van 0 of meer dan 3600 s;
+- een remover die niet in de scène staat (of twee met dezelfde naam, want hun cijfers zouden samenvallen) en een tag die niet in de scène staat of een geheel getal draagt.
+
+### Nakijken zonder venster (plan 84)
+
+De opdracht kan door de app zelf worden nagekeken, zonder venster, voor een hele map programma's tegelijk:
+
+```
+Ladderlane.exe --headless -- --grade[=<opdracht.fsassignment.json>] --submissions=<map> --report=<rapport.csv> [--grade-speed=<n>]
+```
+
+`--grade-speed` is hoeveel keer sneller dan de echte tijd de simulatie loopt (0,25 tot en met 100; standaard 32, 1 is echte tijd). Elke tick is bij elke snelheid 1/120 s simulatietijd, dus de uitslag hangt er niet van af; de pc bepaalt hoe snel het echt gaat (zie [TROUBLESHOOTING.md](TROUBLESHOOTING.md), *Nakijken: hoe snel*).
+
+`Nakijken.bat` in de zip doet dit voor je: sleep de map met ingeleverde programma's op het bestand. Details van de ingebouwde PLC staan in [PLC.md](PLC.md).
+
+- **De opdracht.** Na `--grade=` staat het bestand. Zonder bestand (`--grade` alleen, of `--grade=auto`) is het de opdracht in de map met programma's, of anders in de map erboven, of in de map daarboven: de **dichtstbijzijnde** map met een `.fsassignment.json` wint. Staan er in die map meer dan één, dan stopt de app met exitcode 2 en noemt ze. De scène is het bestand `<naam>.fsscene.json` (of `.fslevel.json`) naast de opdracht.
+- **De programma's** zijn de `.fsplc.json`-bestanden in die map, niet die in mappen eronder. De naam van de leerling is de bestandsnaam zonder `.fsplc.json`. Het programma naast de scène van de opdracht (`<naam>.fsplc.json`) is dat van de docent en doet niet mee.
+- **Een run** begint steeds van niets: de scène wordt opnieuw uit haar tekst gelezen, de seeds van het scenario worden gezet, het programma wordt opnieuw gelezen en geladen zoals *Laden en starten* dat doet (een koude start), en de simulatie begint op tijd 0. Heeft het scenario `start` aan, dan houdt de run de Start-knop van het vaste paneel van 1,0 s tot 1,3 s simulatietijd ingedrukt. De run eindigt in de tick waarin de simulatietijd de `duration` bereikt, of eerder als de PLC in FOUT gaat (dan haalt geen enkel doel het).
+- **De seed van een scenario en meer emitters.** Een scenario heeft één seed. Heeft de scène één emitter, dan krijgt die die seed. Met meer emitters krijgt emitter *k* (0, 1, 2, … in de volgorde van de onderdelen in het scènebestand) de seed `((seed − 1 + k) mod 999) + 1`: de eerste emitter krijgt de seed zelf, de volgende de seed erna, en na 999 begint het weer bij 1. Zo krijgen twee emitters nooit dezelfde reeks en blijft de hele run bepaald door die ene seed. De `seed` in het scènebestand zelf blijft zoals hij is; alleen de run gebruikt de afgeleide seeds.
+- **Wat het rapport zegt.** Eén regel per leerling, gesorteerd op naam (hoofdletters tellen niet mee): *Geslaagd*, *Niet geslaagd*, *Past niet* (de I/O van het programma, zoals bij de laatste *Laden*, is niet die van de scène: het rapport noemt wat ontbreekt, nieuw is, een andere naam of een ander type heeft; een bestand zonder die I/O wordt niet gecontroleerd), *Compileert niet* (de eerste fout met zijn regel) of *Niet te lezen*. Bij een programma dat liep staat per doel ✓ of ✗, en bij *Reden* waarom een doel faalde, met het scenario. Doelen die om dezelfde reden falen staan samen. Bij een programma dat niet liep zijn de doelcellen leeg.
+
+**Het CSV-bestand** is gemaakt voor Excel in een Nederlandse Windows:
+
+| Eigenschap | Waarde | Waarom |
+|------------|--------|--------|
+| Scheidingsteken | `;` | Daar is het lijstscheidingsteken van een Nederlandse Windows; `,` is er het decimale teken |
+| Codering | UTF-8 met BOM | Zonder BOM leest Excel het als ANSI en staan ✓, ✗ en ’ verkeerd |
+| Regeleinde | CR LF | Zoals Windows het verwacht |
+| Cellen | tussen aanhalingstekens bij `;`, `"` of een regeleinde; een `"` wordt `""` | Zoals een spreadsheet het leest |
+| Een naam die met `=`, `+`, `-` of `@` begint | krijgt een `'` ervoor | Anders voert Excel hem uit als formule |
+| Kolommen | `Leerling`, `Uitslag`, één per doel (de `id`), `Nagekeken met`, `Reden` | |
+
+Het bestand bevat geen datum, tijd of pad: dezelfde programma's geven dezelfde bytes. Het wordt eerst in een tijdelijk bestand geschreven; is het rapport nog open in Excel, dan blijft het oude staan en meldt de app dat (exitcode 1).
+
+**Exitcodes.** `0`: het nakijken is gelukt (ook als leerlingen zakten). `1`: het kon niet: geen opdracht of scène, een opdracht die niet te gebruiken is, geen programma's in de map, een scène die niet kan draaien, een rapport dat niet geschreven kon worden, of een commandoregel waar iets aan ontbreekt. `2`: er staat meer dan één opdracht naast de programma's (de `.bat` vraagt dan welke).
+
+**De gebruikersmap blijft zoals ze is.** Een nakijkrun is geen sessie van de docent: ze kopieert niets van de oude gebruikersmap, bewaart geen instellingen, zet geen laatste scène neer en maakt geen automatische kopie. Het enige dat wel verandert is het logbestand van de engine (`logs\godot.log`), zoals bij elke start van de app.
+
 ### Het ST-bestand (`.st`)
 
 *Exporteren als ST…* schrijft `PLC_PRG` in de vorm van `codesys/acceptatie/PLC_PRG.st`: een kop in commentaar die zegt dat het uit Ladderlane komt (met de naam van de scène), de regel `(* ---------- Declaratie ---------- *)`, `PROGRAM PLC_PRG` met de declaratie (de `VAR`-blokken), de regel `(* ---------- Programma ---------- *)` en daaronder de body. Er staat geen `END_PROGRAM` in, regeleinden zijn die van Windows, en de teksten staan er zoals ze in de editors staan (niet opnieuw opgemaakt, commentaar blijft). In CODESYS plak je het declaratiedeel in het bovenste venster van `PLC_PRG` en het programmadeel in het onderste; de variabelen van de scène komen uit de GVL-export (`IO`) van de I/O-lijst. Een bestandsnaam zonder extensie krijgt `.st`.
@@ -904,7 +1008,7 @@ De items hebben dezelfde velden als in een scène (`asset`, `name`, `position`, 
 - De structuur wordt met de lexer gevonden, niet met tekstzoeken: `END_VAR` of `VAR_GLOBAL` in commentaar of in een naam doet niets.
 - Geweigerd, met de reden in de taal van de app, en er verandert niets: een bestand zonder programma, een bestand met meer dan één eenheid of met een functie of functieblok, en een lijst met globale variabelen (`VAR_GLOBAL`, zoals de GVL-export).
 
-*Voorbeeld invoegen* toont de voorbeeldprogramma's van de app (de map `plc/voorbeelden`, `*.st`) waarvan alle `IO.`-namen in de scène bestaan (zonder verschil tussen hoofd- en kleine letters); past er geen, dan staat er een uitgeschakeld item *Geen voorbeeld past bij deze scène*. Het gekozen voorbeeld gaat in `PLC_PRG` zoals *Importeren uit ST…* dat doet, met dezelfde vraag als er al code staat. Voor de MVP-scène is er `sorteren.st`.
+*Voorbeeld invoegen* toont de voorbeeldprogramma's van de app in de taal van de UI (de map `plc/voorbeelden/<taal>`, `*.st`; heeft de taal geen map, dan die van het Engels) waarvan alle `IO.`-namen in de scène bestaan (zonder verschil tussen hoofd- en kleine letters); past er geen, dan staat er een uitgeschakeld item *Geen voorbeeld past bij deze scène*. Het gekozen voorbeeld gaat in `PLC_PRG` zoals *Importeren uit ST…* dat doet, met dezelfde vraag als er al code staat. Voor de MVP-scène is er `sorteren.st` (Engels: `sorting.st`). Een nieuw voorbeeld komt in elke taalmap, met dezelfde code en het commentaar in die taal; een bestand los in `plc/voorbeelden/` staat in geen enkel menu.
 
 ### Tags en adressen
 
@@ -1064,6 +1168,9 @@ De muisbediening van de editor (klikken, slepen, de bestandsdialogen) is niet ge
 | `FactorySim.Core/Plc/PlcProjectFile.cs` | Het programmabestand naast de scène: formaat `.fsplc.json`, de naam, samen opslaan, een kopie opslaan |
 | `FactorySim.Core/Plc/StFile.cs` | `PLC_PRG` als ST-bestand: exporteren en importeren |
 | `FactorySim.Core/Plc/PlcExamples.cs` | Welke voorbeeldprogramma's bij een scène passen (de `IO.`-namen) |
+| `FactorySim.Core/Assignments/AssignmentFile.cs` | Het opdrachtbestand naast de scène: formaat `.fsassignment.json`, lezen, schrijven en controleren tegen de scène (`AssignmentReader`, `AssignmentWriter`, de teksten in `AssignmentTexts`) |
+| `FactorySim.Core/Assignments/Grader.cs` | De beoordelaar: per doel geslaagd, mislukt of nog bezig, met cijfers en een reden (`RunOutcome`, `NeverWatch`, `GoalResult`, `AssignmentGrade`) |
+| `FactorySim.Core/ItemClass.cs` | De soort van een item voor een remover: laag, hoog of overig |
 | `FactorySim.App/Main.PlcFile.cs` | Het programma laden bij het openen van een scène |
 | `FactorySim.App/SceneEditor.Blocks.cs` | Bouwblokken in de editor: library, plaatsen met de muis, bewaren, hernoemen, verwijderen |
 | `FactorySim.App/SceneView.cs` | Bouwt de nodes van een scène en koppelt hun tags |

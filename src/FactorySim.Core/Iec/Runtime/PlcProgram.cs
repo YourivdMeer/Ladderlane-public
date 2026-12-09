@@ -18,7 +18,7 @@ public sealed class PlcProgram
         _program = program;
         _values = new PlcValue[program.Slots.Count];
         _view = new PlcValues(_values, program.Slots);
-        _interpreter = new PlcInterpreter(program, _values, limits ?? PlcLimits.Default);
+        _interpreter = new PlcInterpreter(program, _values, limits ?? PlcLimits.Default, Clock);
         ColdStart();
     }
 
@@ -31,6 +31,22 @@ public sealed class PlcProgram
         }
 
         return new PlcProgram(result.Programs.First(), limits);
+    }
+
+    /// <summary>
+    /// Plan 76: the program of this name out of a result that holds more units (a project binds its programs and function blocks together).
+    /// Throws when the binder reported an error, or when no program has this name.
+    /// </summary>
+    public static PlcProgram From(BindResult result, string name, PlcLimits? limits = null)
+    {
+        if (result.HasErrors)
+        {
+            throw new InvalidOperationException("The program has errors and cannot run.");
+        }
+
+        BoundProgram program = result.Programs.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"There is no program named {name}.");
+        return new PlcProgram(program, limits);
     }
 
     public string Name => _program.Name;
@@ -57,11 +73,12 @@ public sealed class PlcProgram
     public PlcValue ValueAt(int slot) => _values[slot];
 
     /// <summary>
-    /// True for a variable that <see cref="Write"/> accepts: one of the program itself, not a constant and not an I/O variable. An I/O
-    /// variable is not written but forced through its tag: a scan copies the inputs over it and the program writes the outputs itself.
+    /// True for a variable that <see cref="Write"/> accepts: one of the program itself or of a list of global variables (plan 78), not a constant and not an I/O
+    /// variable. An I/O variable is not written but forced through its tag: a scan copies the inputs over it and the program writes the outputs itself.
     /// </summary>
     public bool CanWrite(int slot) =>
-        slot >= 0 && slot < _program.Slots.Count && _program.Slots[slot] is { IsExternal: false, IsConstant: false } variable && !variable.Type.IsUnknown;
+        slot >= 0 && slot < _program.Slots.Count && _program.Slots[slot] is { IsConstant: false } variable && (!variable.IsExternal || variable.FromList)
+        && !variable.Type.IsUnknown && !variable.Type.IsPlaceholder;
 
     /// <summary>
     /// Writes a value that applies at the start of the next scan, before the inputs are read; the last write to a variable before a scan wins.
@@ -80,7 +97,7 @@ public sealed class PlcProgram
         PlcValue? converted = type.Kind switch
         {
             IecTypeKind.Bool => value is bool b ? PlcValue.Of(b) : null,
-            IecTypeKind.Int or IecTypeKind.Bits => value is int or long or short or byte or sbyte or ushort or uint
+            IecTypeKind.Int or IecTypeKind.Bits or IecTypeKind.Enum => value is int or long or short or byte or sbyte or ushort or uint
                 ? PlcValue.Of(TypeRules.Wrap(type, System.Convert.ToInt64(value)))
                 : null,
             IecTypeKind.Time => value is int or long ? PlcValue.Of(System.Convert.ToInt64(value)) : null,
@@ -106,13 +123,7 @@ public sealed class PlcProgram
     {
         for (int i = 0; i < _values.Length; i++)
         {
-            _values[i] = _program.Slots[i].Initial switch
-            {
-                bool b => PlcValue.Of(b),
-                long l => PlcValue.Of(l),
-                double d => PlcValue.Of(d),
-                _ => default,
-            };
+            _values[i] = PlcValue.FromInitial(_program.Slots[i].Initial);
         }
 
         Clock.Reset();

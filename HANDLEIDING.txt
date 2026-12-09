@@ -60,6 +60,18 @@ Zelf programmeren
   - Het programma wordt naast je scène bewaard (<naam>.fsplc.json) en gaat mee als je de scène opslaat,
     exporteert of weer opent.
 
+Programma's nakijken
+  Heb je een opdracht (<naam>.fsassignment.json, met de scene <naam>.fsscene.json ernaast) en een map met
+  de programma's van de leerlingen (.fsplc.json), dan kijkt Nakijken.bat ze allemaal na, zonder venster:
+  - Sleep de map met de programma's op Nakijken.bat (naast Ladderlane.exe), of dubbelklik en typ de map.
+  - De opdracht is het enige .fsassignment.json in die map of in de map erboven; staan er meer, dan vraagt
+    Nakijken.bat welke.
+  - Elk programma loopt van nul af aan in elk scenario van de opdracht. Het rapport komt als rapport.csv
+    in de map met de programma's, bedoeld voor Excel: een regel per leerling met de uitslag (Geslaagd,
+    Niet geslaagd, Past niet, Compileert niet), per doel een vinkje of een kruis, en de reden.
+  Het nakijken gaat ongeveer 30 keer sneller dan de echte tijd op de pc waar het gemeten is; een tragere pc
+  doet er langer over, maar de uitslag is dezelfde.
+
 Waar je bestanden staan
   Het venster Over toont de mappen, met een knop "Map openen". Op Windows is dat onder
   %APPDATA%\Ladderlane\:

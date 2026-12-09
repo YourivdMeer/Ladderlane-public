@@ -4,7 +4,7 @@ using FactorySim.Core.Scenes;
 namespace FactorySim.Core.Plc;
 
 /// <summary>
-/// Plan 69: the example programs the app brings (<c>plc/voorbeelden/*.st</c>) and which of them fit a scene. An example fits when every
+/// Plan 69: the example programs the app brings (<c>plc/voorbeelden/&lt;language&gt;/*.st</c>, one folder per language) and which of them fit a scene. An example fits when every
 /// <c>IO.</c> name it uses exists in the scene (case does not matter); <em>Voorbeeld invoegen…</em> offers only those. The names are found
 /// with the lexer, so a name in a comment or in a string does not count.
 /// </summary>
@@ -38,6 +38,18 @@ public static class PlcExamples
 
     /// <summary>True when every <c>IO.</c> name of the text exists in the scene.</summary>
     public static bool Fits(string text, IEnumerable<IoVariable> variables) => Missing(text, variables).Count == 0;
+
+    /// <summary>
+    /// Which language folder of examples the menu shows: the one of the active language; else English
+    /// (<see cref="Localization.Strings.FallbackLanguage"/>); else the first; null when there is none.
+    /// </summary>
+    public static string? LanguageOf(IEnumerable<string> folders, string active)
+    {
+        string[] codes = folders.Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        return codes.FirstOrDefault(code => string.Equals(code, active, StringComparison.OrdinalIgnoreCase))
+            ?? codes.FirstOrDefault(code => string.Equals(code, Localization.Strings.FallbackLanguage, StringComparison.OrdinalIgnoreCase))
+            ?? codes.FirstOrDefault();
+    }
 
     /// <summary>The name of an example for the menu: the name of its <c>PROGRAM</c>, or else the name of the file without its extension, with a capital.</summary>
     public static string TitleOf(string fileName, string text)

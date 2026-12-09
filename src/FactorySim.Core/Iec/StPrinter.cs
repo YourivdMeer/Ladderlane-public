@@ -54,6 +54,15 @@ public static class StPrinter
                 case Pou program:
                     Program(part, program);
                     break;
+                case FunctionBlockPou block:
+                    FunctionBlock(part, block);
+                    break;
+                case FunctionPou function:
+                    Function(part, function);
+                    break;
+                case TypePou types:
+                    Types(part, types);
+                    break;
                 case UnsupportedPou unsupported:
                     part.Append("(* not supported: ").Append(unsupported.Construct);
                     if (unsupported.Name.Length > 0)
@@ -118,6 +127,90 @@ public static class StPrinter
         }
     }
 
+    private static void FunctionBlock(StringBuilder sb, FunctionBlockPou block)
+    {
+        sb.Append("FUNCTION_BLOCK ").Append(block.Name).Append('\n');
+        foreach (VariableBlock variables in block.Blocks)
+        {
+            Block(sb, variables);
+        }
+
+        if (block.Blocks.Count > 0 && block.Body.Count > 0)
+        {
+            sb.Append('\n');
+        }
+
+        Statements(sb, block.Body, 0);
+        sb.Append("END_FUNCTION_BLOCK\n");
+    }
+
+    private static void Function(StringBuilder sb, FunctionPou function)
+    {
+        sb.Append("FUNCTION ").Append(function.Name).Append(" : ").Append(TypeText(function.ReturnType)).Append('\n');
+        foreach (VariableBlock variables in function.Blocks)
+        {
+            Block(sb, variables);
+        }
+
+        if (function.Blocks.Count > 0 && function.Body.Count > 0)
+        {
+            sb.Append('\n');
+        }
+
+        Statements(sb, function.Body, 0);
+        sb.Append("END_FUNCTION\n");
+    }
+
+    private static void Types(StringBuilder sb, TypePou types)
+    {
+        sb.Append("TYPE\n");
+        foreach (TypeDeclaration declaration in types.Declarations)
+        {
+            sb.Append(Indent).Append(declaration.Name).Append(" : ");
+            switch (declaration.Spec)
+            {
+                case StructType structure:
+                    sb.Append("STRUCT\n");
+                    foreach (VariableDeclaration field in structure.Fields)
+                    {
+                        Field(sb, field, 2);
+                    }
+
+                    sb.Append(Indent).Append("END_STRUCT\n");
+                    continue;
+                default:
+                    sb.Append(TypeText(declaration.Spec));
+                    break;
+            }
+
+            if (declaration.Initial is not null)
+            {
+                sb.Append(" := ").Append(Expr(declaration.Initial));
+            }
+
+            sb.Append(";\n");
+        }
+
+        sb.Append("END_TYPE\n");
+    }
+
+    private static void Field(StringBuilder sb, VariableDeclaration variable, int level)
+    {
+        sb.Append(string.Concat(Enumerable.Repeat(Indent, level))).Append(variable.Name);
+        if (variable.Address is not null)
+        {
+            sb.Append(" AT ").Append(variable.Address);
+        }
+
+        sb.Append(" : ").Append(TypeText(variable.Type));
+        if (variable.Initial is not null)
+        {
+            sb.Append(" := ").Append(Expr(variable.Initial));
+        }
+
+        sb.Append(";\n");
+    }
+
     private static void Block(StringBuilder sb, VariableBlock block)
     {
         sb.Append(block.Kind switch
@@ -169,6 +262,8 @@ public static class StPrinter
     private static string TypeText(TypeNode type) => type switch
     {
         NamedType named => named.Name,
+        ArrayType array => "ARRAY [" + string.Join(", ", array.Dimensions.Select(d => Expr(d.Low) + ".." + Expr(d.High))) + "] OF " + TypeText(array.Element),
+        EnumType enumeration => "(" + string.Join(", ", enumeration.Members.Select(m => m.Value is null ? m.Name : m.Name + " := " + Expr(m.Value))) + ")",
         UnsupportedType unsupported => unsupported.Construct switch
         {
             "STRUCT" => "STRUCT END_STRUCT",
@@ -288,6 +383,10 @@ public static class StPrinter
                 return literal.Token.Text;
             case NameExpression name:
                 return name.FullName;
+            case AccessExpression access:
+                return string.Join(".", access.Segments.Select(SegmentText)) + (access.Bit is { } bit ? "." + bit.ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty);
+            case ArrayLiteral literal:
+                return "[" + string.Join(", ", literal.Items.Select(item => item.Count is null ? Expr(item.Value) : Expr(item.Count) + "(" + Expr(item.Value) + ")")) + "]";
             case UnaryExpression unary:
                 string operand = Wrapped(unary.Operand, LevelOf(unary.Operand) < Levels["**"]);
                 return unary.Operator == "NOT" ? "NOT " + operand : unary.Operator + operand;
@@ -303,6 +402,9 @@ public static class StPrinter
 
         return string.Empty;
     }
+
+    private static string SegmentText(NameSegment segment) =>
+        segment.Indices is null ? segment.Name : segment.Name + "[" + string.Join(", ", segment.Indices.Select(Expr)) + "]";
 
     private static string ArgumentText(CallArgument argument) =>
         argument.Name is null ? Expr(argument.Value) : argument.Name + (argument.IsOutput ? " => " : " := ") + Expr(argument.Value);

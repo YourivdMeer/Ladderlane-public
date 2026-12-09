@@ -1,0 +1,24 @@
+{
+  "format": "factorysim-assignment",
+  "version": 1,
+  "title": "Sorteren op hoogte (testopdracht)",
+  "text": "Duw de hoge dozen naar de zijbaan; de lage rijden door naar het eind. De band en de pusher staan nooit tegelijk aan.",
+  "goals": [
+    { "id": "low-at-end", "type": "removed", "text": "Minstens 3 lage dozen aan het eind",
+      "remover": "End remover", "kinds": ["low"], "min": 3 },
+    { "id": "high-in-lane", "type": "removed", "text": "Minstens 3 hoge dozen in de zijbaan",
+      "remover": "Lane remover", "kinds": ["high"], "min": 3 },
+    { "id": "no-high-at-end", "type": "wrong", "text": "Geen hoge doos aan het eind",
+      "remover": "End remover", "kinds": ["high"] },
+    { "id": "no-low-in-lane", "type": "wrong", "text": "Geen lage doos in de zijbaan",
+      "remover": "Lane remover", "kinds": ["low"] },
+    { "id": "no-falls", "type": "fallen", "text": "Niets valt van de band" },
+    { "id": "interlock", "type": "never", "text": "Band en pusher staan nooit tegelijk aan",
+      "tags": ["Conveyor", "Pusher"] }
+  ],
+  "practice": { "seed": 1, "duration": 40 },
+  "grading": [
+    { "name": "Reeks 7", "seed": 7, "duration": 40 },
+    { "name": "Reeks 21", "seed": 21, "duration": 40 }
+  ]
+}
